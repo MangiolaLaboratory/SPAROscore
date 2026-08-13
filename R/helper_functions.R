@@ -492,8 +492,10 @@ get_ranks_from_counts <- function(counts,
 #'
 #'
 #'
-compute_sparoscore_per_cell <- function(signature_ranks_vector, rank_cap,
-                               handle_missing_genes = "skip", missing_geneset){
+compute_sparoscore_per_cell <- function(signature_ranks_vector,
+                                        rank_cap, total_genes,
+                                        handle_missing_genes = "skip",
+                                        missing_geneset){
 
 
     # check validity of input
@@ -503,9 +505,13 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector, rank_cap,
     }
 
 
-    # Cap ranks at rank_cap, if they are more than rank_cap
-    signature_ranks_vector[signature_ranks_vector > rank_cap] <- rank_cap
+    # if rank_cap is less than signature size, cap it at that
+    if(rank_cap < length(signature_ranks_vector)){
+        rank_cap <- signature_ranks_vector
+    }
 
+    # Cap ranks at 0, if they are less than rank_cap
+    signature_ranks_vector[signature_ranks_vector > rank_cap] <- 0
 
 
     # Handle missing genes in gene_signature
@@ -516,19 +522,35 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector, rank_cap,
         }
     }
 
-    # worst case scenario of ranks for the geneset is all of them being rank_cap
-    # Calculate Spearman's footrule distance from the worst case ranks
-    spearman_footrule <- sum(abs(rank_cap - signature_ranks_vector))
+
+    # get sum of signature ranks
+    signature_ranksum <- sum(signature_ranks_vector)
 
 
+    overall_pvalue <- 0
 
-    # Calculate theoretically possible max possible Spearman footrule distance
-    max_spearman_footrule <- sum(abs(
-        rank_cap - seq_along(signature_ranks_vector)))
+    for(sig_size in 1:length(signature_ranks_vector)){
+        N <- 1.0*rank_cap
+        n <- sig_size
 
+        # set mean and variance for the permuted sum of ranks under the CLT
+        permuted_mean <- n*(N + 1)/2
 
-    # Calculate normalised spearman footrule distance
-    final_sparoscore <- spearman_footrule/max_spearman_footrule
+        permuted_variance <- n*(N - n)*(N*N - 1)/(12*(N - 1))
+
+        # Calculate p value for the geneset permutation test
+        permutation_test_pvalue <- pnorm(signature_ranksum,
+                                          mean = permuted_mean,
+                                          sd = sqrt(permuted_variance),
+                                         lower.tail = FALSE)
+
+        overall_pvalue <- overall_pvalue + permutation_test_pvalue
+    }
+
+    # do normalisation for all the p-values
+    overall_pvalue <- overall_pvalue/length(signature_ranks_vector)
+
+    final_sparoscore <- log(overall_pvalue)
 
     return(final_sparoscore)
 }
@@ -674,6 +696,7 @@ compute_sparoscores <- function(ranks,
             compute_sparoscore_per_cell(
                 signature_ranks_vector = signature_rank_matrix[, cell],
                 rank_cap = rank_caps[cell],
+                total_genes = nrow(ranks),
                 handle_missing_genes = handle_missing_genes,
                 missing_geneset = valid_gene_signature$missing_genes
             )
