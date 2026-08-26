@@ -239,14 +239,42 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 #' compute_geometric_average(counts)
 #'
 #'
-compute_geometric_average <-function(counts){
-    message("SPAROscore says: Calculating column-wise geometric averages")
-    # cap_values <- apply(counts, 2,
-    #                     function(x){exp(mean(log(1+ x),
-    #                                          na.rm = TRUE))})
+# compute_geometric_average <-function(counts){
+#     message("SPAROscore says: Calculating column-wise geometric averages")
+#     # cap_values <- apply(counts, 2,
+#     #                     function(x){exp(mean(log(1+ x),
+#     #                                          na.rm = TRUE))})
+#
+#     cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
+#
+#     # hardcode the count caps to specific value
+#     cap_values[] <- 5
+#     return(cap_values)
+# }
 
-    cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
-    return(cap_values)
+
+
+
+# compute_count_cap <- function(gene_count_vector, threshold = 0.01) {
+#     counts_pdf <- table(gene_count_vector) / length(gene_count_vector)
+#     min(as.numeric(names(counts_pdf)[counts_pdf < threshold]))
+# }
+
+
+compute_count_cap <- function(gene_count_vector, nth_min = 11) {
+    sort(unique(gene_count_vector))[nth_min]
+}
+
+compute_geometric_average <- function(counts){
+
+    # initialise the count_caps vector with zero
+    count_caps <- c()
+
+    for(cell_id in colnames(counts)){
+        count_caps <- c(count_caps, compute_count_cap(counts[,cell_id]))
+    }
+
+    return(count_caps)
 }
 
 
@@ -383,7 +411,7 @@ get_ranks_from_counts <- function(counts,
 
 
     # Rank each column of gene expressions along with the expression caps
-    full_rank_data <- MatrixGenerics::colRanks(-counts,
+    full_rank_data <- MatrixGenerics::colRanks(counts,
                                           ties.method = handle_ties,
                                           preserveShape = TRUE,
                                           useNames =  FALSE)
@@ -511,7 +539,7 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector,
     }
 
     # Cap ranks at 0, if they are less than rank_cap
-    signature_ranks_vector[signature_ranks_vector > rank_cap] <- 0
+    signature_ranks_vector[signature_ranks_vector < rank_cap] <- 0
 
 
     # Handle missing genes in gene_signature
@@ -527,30 +555,36 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector,
     signature_ranksum <- sum(signature_ranks_vector)
 
 
-    overall_pvalue <- 0
+    # overall_pvalue <- 0
+    #
+    # for(sig_size in 1:length(signature_ranks_vector)){
+    #     N <- 1.0*rank_cap
+    #     n <- sig_size
+    #
+    #     # set mean and variance for the permuted sum of ranks under the CLT
+    #     permuted_mean <- n*(N + 1)/2
+    #
+    #     permuted_variance <- n*(N - n)*(N*N - 1)/(12*(N - 1))
+    #
+    #     # Calculate p value for the geneset permutation test
+    #     permutation_test_pvalue <- pnorm(signature_ranksum,
+    #                                       mean = permuted_mean,
+    #                                       sd = sqrt(permuted_variance),
+    #                                      lower.tail = FALSE)
+    #
+    #     overall_pvalue <- overall_pvalue + permutation_test_pvalue
+    # }
+    #
+    # # do normalisation for all the p-values
+    # overall_pvalue <- overall_pvalue/length(signature_ranks_vector)
+    #
+    # final_sparoscore <- log(overall_pvalue)
 
-    for(sig_size in 1:length(signature_ranks_vector)){
-        N <- 1.0*rank_cap
-        n <- sig_size
 
-        # set mean and variance for the permuted sum of ranks under the CLT
-        permuted_mean <- n*(N + 1)/2
+    N <- total_genes
+    n <- length(signature_ranks_vector)
 
-        permuted_variance <- n*(N - n)*(N*N - 1)/(12*(N - 1))
-
-        # Calculate p value for the geneset permutation test
-        permutation_test_pvalue <- pnorm(signature_ranksum,
-                                          mean = permuted_mean,
-                                          sd = sqrt(permuted_variance),
-                                         lower.tail = FALSE)
-
-        overall_pvalue <- overall_pvalue + permutation_test_pvalue
-    }
-
-    # do normalisation for all the p-values
-    overall_pvalue <- overall_pvalue/length(signature_ranks_vector)
-
-    final_sparoscore <- log(overall_pvalue)
+    final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
 
     return(final_sparoscore)
 }
