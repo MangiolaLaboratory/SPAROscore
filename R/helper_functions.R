@@ -239,18 +239,18 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 #' compute_geometric_average(counts)
 #'
 #'
-# compute_geometric_average <-function(counts){
-#     message("SPAROscore says: Calculating column-wise geometric averages")
-#     # cap_values <- apply(counts, 2,
-#     #                     function(x){exp(mean(log(1+ x),
-#     #                                          na.rm = TRUE))})
-#
-#     cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
-#
-#     # hardcode the count caps to specific value
-#     cap_values[] <- 5
-#     return(cap_values)
-# }
+compute_geometric_average <-function(counts){
+    message("SPAROscore says: Calculating column-wise geometric averages")
+    # cap_values <- apply(counts, 2,
+    #                     function(x){exp(mean(log(1+ x),
+    #                                          na.rm = TRUE))})
+
+    cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
+
+    # hardcode the count caps to specific value
+    cap_values[] <- 5
+    return(cap_values)
+}
 
 
 
@@ -261,21 +261,21 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 # }
 
 
-compute_count_cap <- function(gene_count_vector, nth_min = 11) {
-    sort(unique(gene_count_vector))[nth_min]
-}
-
-compute_geometric_average <- function(counts){
-
-    # initialise the count_caps vector with zero
-    count_caps <- c()
-
-    for(cell_id in colnames(counts)){
-        count_caps <- c(count_caps, compute_count_cap(counts[,cell_id]))
-    }
-
-    return(count_caps)
-}
+# compute_count_cap <- function(gene_count_vector, nth_min = 11) {
+#     sort(unique(gene_count_vector))[nth_min]
+# }
+#
+# compute_geometric_average <- function(counts){
+#
+#     # initialise the count_caps vector with zero
+#     count_caps <- c()
+#
+#     for(cell_id in colnames(counts)){
+#         count_caps <- c(count_caps, compute_count_cap(counts[,cell_id]))
+#     }
+#
+#     return(count_caps)
+# }
 
 
 #' Generate ranks from expression count data
