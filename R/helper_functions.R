@@ -247,8 +247,6 @@ compute_geometric_average <-function(counts){
 
     cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
 
-    # hardcode the count caps to specific value
-    cap_values[] <- 5
     return(cap_values)
 }
 
@@ -520,8 +518,8 @@ get_ranks_from_counts <- function(counts,
 #'
 #'
 #'
-compute_sparoscore_per_cell <- function(signature_ranks_vector,
-                                        rank_cap, total_genes,
+compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
+                                        total_genes,
                                         handle_missing_genes = "skip",
                                         missing_geneset){
 
@@ -533,26 +531,21 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector,
     }
 
 
-    # if rank_cap is less than signature size, cap it at that
-    if(rank_cap < length(signature_ranks_vector)){
-        rank_cap <- signature_ranks_vector
-    }
-
     # Cap ranks at 0, if they are less than rank_cap
-    signature_ranks_vector[signature_ranks_vector < rank_cap] <- 0
+    ranks_vector[ranks_vector < rank_cap] <- 0
 
 
     # Handle missing genes in gene_signature
     if(handle_missing_genes == "impute"){
         if(length(missing_geneset) > 0){
-            signature_ranks_vector <- impute_missing_gene_ranks(
-                signature_ranks_vector, rank_cap, missing_geneset)
+            ranks_vector <- impute_missing_gene_ranks(
+                ranks_vector, rank_cap, missing_geneset)
         }
     }
 
 
     # get sum of signature ranks
-    signature_ranksum <- sum(signature_ranks_vector)
+    signature_ranksum <- sum(ranks_vector[signatures])
 
 
     # overall_pvalue <- 0
@@ -581,12 +574,36 @@ compute_sparoscore_per_cell <- function(signature_ranks_vector,
     # final_sparoscore <- log(overall_pvalue)
 
 
-    N <- total_genes
-    n <- length(signature_ranks_vector)
+    # N <- total_genes
+    # n <- length(signatures)
+    #
+    # final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
 
-    final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
 
-    return(final_sparoscore)
+
+    # Central Limit Approach
+    # cell_mu <- mean(ranks_vector)
+    # cell_sigma <- var(ranks_vector)
+    #
+    # n <- length(signatures)
+    #
+    # permutation_pvalue <- pnorm(signature_ranksum,
+    #                             mean = n*cell_mu,
+    #                             sd = sqrt(n*cell_sigma),
+    #                             lower.tail = FALSE)
+
+
+
+    # Simulation based approach
+    permuted_sig_ranksum <- c()
+    for(i in 1:10000){
+        permuted_signature <- sample(ranks_vector, length(signatures))
+        permuted_sig_ranksum <- c(permuted_sig_ranksum, sum(permuted_signature))
+    }
+
+    sim_permutation_pvalue <- mean(permuted_sig_ranksum < signature_ranksum)
+
+    return(sim_permutation_pvalue)
 }
 
 
@@ -728,7 +745,8 @@ compute_sparoscores <- function(ranks,
         X = names(sparoscores),
         FUN = function(cell) {
             compute_sparoscore_per_cell(
-                signature_ranks_vector = signature_rank_matrix[, cell],
+                ranks_vector = signature_rank_matrix[, cell],
+                signatures = valid_gene_signature$valid_genes,
                 rank_cap = rank_caps[cell],
                 total_genes = nrow(ranks),
                 handle_missing_genes = handle_missing_genes,
