@@ -239,7 +239,7 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 #' get_nth_min(counts)
 #'
 #'
-get_nth_min <-function(counts){
+get_nth_min <-function(counts, n_min = 2){
     message("SPAROscore says: Calculating column-wise geometric averages")
     # cap_values <- apply(counts, 2,
     #                     function(x){exp(mean(log(1+ x),
