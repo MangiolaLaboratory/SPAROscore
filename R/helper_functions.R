@@ -236,18 +236,34 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 #' nrow = 3
 #' )
 #'
-#' compute_geometric_average(counts)
+#' get_nth_min(counts)
 #'
 #'
-compute_geometric_average <-function(counts){
+get_nth_min <-function(counts){
     message("SPAROscore says: Calculating column-wise geometric averages")
     # cap_values <- apply(counts, 2,
     #                     function(x){exp(mean(log(1+ x),
     #                                          na.rm = TRUE))})
 
-    cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
+    # cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
+    # return(cap_values)
 
-    return(cap_values)
+    # initialise count_caps
+    count_caps <- c()
+
+    # if there are atleast n_min unique couints in a cell, give the nth minimum value. If not, give the maximum count as the count cap
+    for(cell in 1:ncol(counts)){
+        cell_expression <- counts[,cell]
+        unique_expression_values <- unique(cell_expression)
+        if(length(unique_expression_values) > n_min){
+            count_caps <- c(count_caps, sort(unique_expression_values)[n_min])
+        }
+        else{
+            count_caps <- c(count_caps, max(unique_expression_values))
+        }
+    }
+
+    return(count_caps)
 }
 
 
@@ -263,7 +279,7 @@ compute_geometric_average <-function(counts){
 #     sort(unique(gene_count_vector))[nth_min]
 # }
 #
-# compute_geometric_average <- function(counts){
+# get_nth_min <- function(counts){
 #
 #     # initialise the count_caps vector with zero
 #     count_caps <- c()
@@ -300,7 +316,7 @@ compute_geometric_average <-function(counts){
 #' @param count_caps Optional numeric vector containing the expression values
 #' used as rank caps for each column. The length must equal the number of
 #' columns in counts. By default, column-wise geometric mean
-#' expression values computed by compute_geometric_average() are used.
+#' expression values computed by get_nth_min() are used.
 #'
 #'
 #' @param handle_ties Character string specifying how tied expression values
@@ -352,7 +368,7 @@ compute_geometric_average <-function(counts){
 #'
 get_ranks_from_counts <- function(counts,
                                 count_caps =
-                                    compute_geometric_average(counts),
+                                    get_nth_min(counts),
                                 handle_ties = "min"){
 
 
@@ -574,10 +590,10 @@ compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
     # final_sparoscore <- log(overall_pvalue)
 
 
-    # N <- total_genes
-    # n <- length(signatures)
-    #
-    # final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
+    N <- total_genes
+    n <- length(signatures)
+
+    final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
 
 
 
@@ -594,16 +610,16 @@ compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
 
 
 
-    # Simulation based approach
-    permuted_sig_ranksum <- c()
-    for(i in 1:10000){
-        permuted_signature <- sample(ranks_vector, length(signatures))
-        permuted_sig_ranksum <- c(permuted_sig_ranksum, sum(permuted_signature))
-    }
-
-    sim_permutation_pvalue <- mean(permuted_sig_ranksum < signature_ranksum)
-
-    return(sim_permutation_pvalue)
+    # # Simulation based approach
+    # permuted_sig_ranksum <- c()
+    # for(i in 1:10000){
+    #     permuted_signature <- sample(ranks_vector, length(signatures))
+    #     permuted_sig_ranksum <- c(permuted_sig_ranksum, sum(permuted_signature))
+    # }
+    #
+    # sim_permutation_pvalue <- mean(permuted_sig_ranksum < signature_ranksum)
+    #
+    # return(sim_permutation_pvalue)
 }
 
 
@@ -810,7 +826,7 @@ compute_sparoscores <- function(ranks,
 #' @param count_caps Optional numeric vector of expression thresholds used to
 #' determine rank caps during rank calculation. Only used when
 #' data_has_ranks = FALSE. If NULL (default), values are computed using
-#' compute_geometric_average().
+#' get_nth_min().
 #'
 #'
 #' @param rank_caps Optional numeric vector of rank cap values used during
@@ -871,7 +887,7 @@ compute_sparoscores <- function(ranks,
 #' @seealso
 #' \code{\link{get_ranks}},
 #' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' \code{\link{get_nth_min}}
 #'
 #'
 augment_sparoscores_matrix <- function(matrix_object,
@@ -904,7 +920,7 @@ augment_sparoscores_matrix <- function(matrix_object,
     else{
         # if user provides count_caps, then use it, if not, calculate default
         if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(matrix_object)
+            count_caps <- get_nth_min(matrix_object)
         }
         else{
             count_caps <- count_caps
@@ -995,7 +1011,7 @@ augment_sparoscores_matrix <- function(matrix_object,
 #'
 #' @param count_caps Optional numeric vector of expression values used to
 #' derive rank caps during rank calculation. If NULL, geometric mean
-#' expression values are computed using compute_geometric_average().
+#' expression values are computed using get_nth_min().
 #'
 #'
 #' @param rank_caps Optional numeric vector of rank cap values used during
@@ -1068,7 +1084,7 @@ augment_sparoscores_matrix <- function(matrix_object,
 #' @seealso
 #' \code{\link{get_ranks}},
 #' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' \code{\link{get_nth_min}}
 #'
 #'
 augment_sparoscores_seurat <- function(seurat_object,
@@ -1128,7 +1144,7 @@ augment_sparoscores_seurat <- function(seurat_object,
 
         # set count caps to geometric averages unless provided by the user
         if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(counts)
+            count_caps <- get_nth_min(counts)
         }
         else{
             count_caps <- count_caps
@@ -1232,7 +1248,7 @@ augment_sparoscores_seurat <- function(seurat_object,
 #'
 #' @param count_caps Optional numeric vector of expression thresholds used to
 #' determine rank caps during rank calculation. If NULL, values are computed
-#' using compute_geometric_average().
+#' using get_nth_min().
 #'
 #' @param rank_caps Optional numeric vector of rank cap values used during
 #' SPAROscore calculation. If NULL, rank caps are obtained from
@@ -1301,7 +1317,7 @@ augment_sparoscores_seurat <- function(seurat_object,
 #' @seealso
 #' \code{\link{get_ranks}},
 #' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' \code{\link{get_nth_min}}
 #'
 #'
 augment_sparoscores_sce <- function(sce_object,
@@ -1357,7 +1373,7 @@ augment_sparoscores_sce <- function(sce_object,
 
         # set count caps to geometric averages unless provided by the user
         if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(counts)
+            count_caps <- get_nth_min(counts)
         }
         else{
             count_caps <- count_caps
