@@ -239,7 +239,7 @@ append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
 #' get_nth_min(counts)
 #'
 #'
-get_nth_min <-function(counts, n_min = 2){
+get_nth_min <-function(counts, n_min = 5){
     message("SPAROscore says: Calculating column-wise geometric averages")
     # cap_values <- apply(counts, 2,
     #                     function(x){exp(mean(log(1+ x),
@@ -367,8 +367,7 @@ get_nth_min <-function(counts, n_min = 2){
 #'
 #'
 get_ranks_from_counts <- function(counts,
-                                count_caps =
-                                    get_nth_min(counts),
+                                count_caps = get_nth_min(counts),
                                 handle_ties = "min"){
 
 
@@ -534,7 +533,9 @@ get_ranks_from_counts <- function(counts,
 #'
 #'
 #'
-compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
+compute_sparoscore_per_cell <- function(ranks_vector,
+                                        signatures,
+                                        rank_cap,
                                         total_genes,
                                         handle_missing_genes = "skip",
                                         missing_geneset){
@@ -547,9 +548,6 @@ compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
     }
 
 
-    # Cap ranks at 0, if they are less than rank_cap
-    ranks_vector[ranks_vector < rank_cap] <- 0
-
 
     # Handle missing genes in gene_signature
     if(handle_missing_genes == "impute"){
@@ -560,8 +558,86 @@ compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
     }
 
 
-    # get sum of signature ranks
-    signature_ranksum <- sum(ranks_vector[signatures])
+
+    # ------ Censoring + MLE Approach ---------- #
+
+    likelihood_derivative_function <- function(theta)
+        {
+
+        R <- observed_ranksum_normlaized
+        P <- no_of_observed_signatures
+        Q <- no_of_censored_signatures
+        G <- total_no_of_signatures
+        C <- rank_cap_normalized
+
+        # # Based on the differentiation of the log likelihood function
+        # likelihood_derivative <- R +
+        #                         Q * C * exp(C * theta) / (exp(C * theta) - 1) -
+        #                         G * exp(theta) / (exp(theta) - 1) +
+        #                         P / theta
+
+        derivative_numerator <- R*theta*(exp(C*theta) - 1)*(exp(theta) - 1) +
+                                Q*C*exp(C*theta)*theta*(exp(theta) - 1) -
+                                G*exp(theta)*(exp(C*theta) - 1)*theta +
+                                P*(exp(theta) - 1)*(exp(C*theta) - 1)
+
+
+        return(derivative_numerator)
+    }
+
+    total_no_of_signatures <- length(ranks_vector)
+    no_of_observed_signatures <- length(ranks_vector[ranks_vector >= rank_cap])
+    no_of_censored_signatures <- total_no_of_signatures -
+                                 no_of_observed_signatures
+    rank_cap_normalized <- rank_cap/total_genes
+    observed_ranksum_normlaized <- sum(ranks_vector[ranks_vector >= rank_cap])/
+                                   total_genes
+
+    # find the MLE based on the roots of the derivative of the likelihood
+
+    # create a purrr version of uniroot so it stores the error safely
+    uniroot_result <- purrr::safely(stats::uniroot)(
+                                    likelihood_derivative_function,
+                                    interval = c(-100, 100))
+
+    # If uniroot ran safely, get the root. If it threw error, it might be
+    # because that it can find root at the the observed_ranksum extremes
+    # So when it throws an error,
+
+
+    if (!is.null(uniroot_result$error)) {
+        # message("SPAROscore says: Interval of -500 to 500 is insufficient to
+        # find the maximum likelihood estimate. So estimate is approximated
+        #         to the boundary value")
+        if(observed_ranksum_normlaized > 0.5*no_of_observed_signatures){
+            mle_estimate <- 200
+        }
+        else {
+            mle_estimate <- -200
+        }
+    }
+    else {
+        mle_estimate <- uniroot_result$result$root
+    }
+
+
+    # get the expected value as the score
+
+    if(mle_estimate != 0){
+        sparoscore <- exp(mle_estimate)/(exp(mle_estimate) - 1) - 1/mle_estimate
+    }
+    else{
+        sparoscore <- 1/2
+    }
+
+    return(mle_estimate)
+
+    # # Cap ranks at 0, if they are less than rank_cap
+    # ranks_vector[ranks_vector < rank_cap] <- 0
+    #
+    #
+    # # get sum of signature ranks
+    # signature_ranksum <- sum(ranks_vector[signatures])
 
 
     # overall_pvalue <- 0
@@ -590,10 +666,10 @@ compute_sparoscore_per_cell <- function(ranks_vector, signatures, rank_cap,
     # final_sparoscore <- log(overall_pvalue)
 
 
-    N <- total_genes
-    n <- length(signatures)
-
-    final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
+    # N <- total_genes
+    # n <- length(signatures)
+    #
+    # final_sparoscore <- signature_ranksum/((n/2)*(2*N - n + 1))
 
 
 
