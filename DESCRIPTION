@@ -29,6 +29,7 @@ Imports:
     matrixStats,
     methods,
     purrr,
+    bbmle,
     sparseMatrixStats,
     stats
 Suggests: 

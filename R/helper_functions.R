@@ -561,76 +561,168 @@ compute_sparoscore_per_cell <- function(ranks_vector,
 
     # ------ Censoring + MLE Approach ---------- #
 
-    likelihood_derivative_function <- function(theta)
-        {
+    # likelihood_derivative_function <- function(theta)
+    #     {
+    #
+    #     R <- observed_ranksum_normlaized
+    #     P <- no_of_observed_signatures
+    #     Q <- no_of_censored_signatures
+    #     G <- total_no_of_signatures
+    #     C <- rank_cap_normalized
+    #
+    #
+    #     # # Likelihood
+    #     # likelihood <- R * theta +
+    #     #               Q * log(expm1(theta * C)) -
+    #     #               G * log(expm1(theta)) +
+    #     #               P * log(theta)
+    #
+    #
+    #
+    #     # Based on the differentiation of the log likelihood function
+    #     likelihood_derivative <- R +
+    #                             Q * C * exp(C * theta) / (exp(C * theta) - 1) -
+    #                             G * exp(theta) / (exp(theta) - 1) +
+    #                             P / theta
+    #
+    #
+    #
+    #     return(likelihood_derivative)
+    # }
 
-        R <- observed_ranksum_normlaized
-        P <- no_of_observed_signatures
-        Q <- no_of_censored_signatures
-        G <- total_no_of_signatures
-        C <- rank_cap_normalized
-
-        # # Based on the differentiation of the log likelihood function
-        # likelihood_derivative <- R +
-        #                         Q * C * exp(C * theta) / (exp(C * theta) - 1) -
-        #                         G * exp(theta) / (exp(theta) - 1) +
-        #                         P / theta
-
-        derivative_numerator <- R*theta*(exp(C*theta) - 1)*(exp(theta) - 1) +
-                                Q*C*exp(C*theta)*theta*(exp(theta) - 1) -
-                                G*exp(theta)*(exp(C*theta) - 1)*theta +
-                                P*(exp(theta) - 1)*(exp(C*theta) - 1)
-
-
-        return(derivative_numerator)
-    }
+    # Negative log-likelihood. Uses log(abs(.)) rather than log(.) so that
+    # the expression is valid for theta < 0 as well as theta > 0
 
     total_no_of_signatures <- length(ranks_vector)
     no_of_observed_signatures <- length(ranks_vector[ranks_vector >= rank_cap])
     no_of_censored_signatures <- total_no_of_signatures -
-                                 no_of_observed_signatures
+        no_of_observed_signatures
     rank_cap_normalized <- rank_cap/total_genes
-    observed_ranksum_normlaized <- sum(ranks_vector[ranks_vector >= rank_cap])/
-                                   total_genes
+    observed_ranksum_normalized <- sum(ranks_vector[ranks_vector >= rank_cap])/
+        total_genes
 
-    # find the MLE based on the roots of the derivative of the likelihood
+    neg_log_likelihood_function <- function(theta, R, P, Q, G, C)
+    {
 
-    # create a purrr version of uniroot so it stores the error safely
-    uniroot_result <- purrr::safely(stats::uniroot)(
-                                    likelihood_derivative_function,
-                                    interval = c(-100, 100))
-
-    # If uniroot ran safely, get the root. If it threw error, it might be
-    # because that it can find root at the the observed_ranksum extremes
-    # So when it throws an error,
-
-
-    if (!is.null(uniroot_result$error)) {
-        # message("SPAROscore says: Interval of -500 to 500 is insufficient to
-        # find the maximum likelihood estimate. So estimate is approximated
-        #         to the boundary value")
-        if(observed_ranksum_normlaized > 0.5*no_of_observed_signatures){
-            mle_estimate <- 200
+        # handle infinite values when theta is 0 or very high
+        if(!is.finite(theta) || theta == 0){
+            return(1e10)
         }
-        else {
-            mle_estimate <- -200
+
+        # log Likelihood
+        log_likelihood <- R * theta +
+                      Q * Q * log(abs(expm1(theta * C))) -
+                      G * G * log(abs(expm1(theta))) +
+                      P * log(theta)
+
+
+        # handle infinite values
+        if(!is.finite(log_likelihood)){
+            return(1e10)
         }
+
+        return(-log_likelihood)
     }
-    else {
-        mle_estimate <- uniroot_result$result$root
+
+
+
+    # # find the MLE based on the roots of the derivative of the likelihood
+    #
+    # # create a purrr version of uniroot so it stores the error safely
+    # uniroot_result <- purrr::safely(stats::uniroot)(
+    #                                 likelihood_derivative_function,
+    #                                 interval = c(-100, 100))
+    #
+    # # If uniroot ran safely, get the root. If it threw error, it might be
+    # # because that it can find root at the the observed_ranksum extremes
+    # # So when it throws an error,
+    #
+    #
+    # if (!is.null(uniroot_result$error)) {
+    #     # message("SPAROscore says: Interval of -500 to 500 is insufficient to
+    #     # find the maximum likelihood estimate. So estimate is approximated
+    #     #         to the boundary value")
+    #     mle_estimate <- NaN
+    # }
+    # else {
+    #     mle_estimate <- uniroot_result$result$root
+    # }
+    #
+    #
+
+
+    data_list <- list(
+        R = observed_ranksum_normalized,
+        P = no_of_observed_signatures,
+        Q = no_of_censored_signatures,
+        G = total_no_of_signatures,
+        C = rank_cap_normalized
+    )
+
+    # Fit separately on the negative and positive branches, since theta = 0
+    # is a singularity that a single bounded optimizer can't search across.
+    # Try several starting values on each side for robustness.
+    starting_thetas_pos <- c(0.001, 0.01, 0.1, 0.5, 1, 5, 20, 50)
+    starting_thetas_neg <- -starting_thetas_pos
+
+    fit_branch <- function(starting_thetas, lower, upper){
+        fits <- purrr::map(starting_thetas, function(start_theta){
+            purrr::safely(function(){
+                suppressWarnings(
+                    bbmle::mle2(
+                        minuslogl = neg_log_likelihood_function,
+                        start     = list(theta = start_theta),
+                        data      = data_list,
+                        method    = "L-BFGS-B",
+                        lower     = c(theta = lower),
+                        upper     = c(theta = upper)
+                    )
+                )
+            })()
+        })
+        purrr::keep(fits, ~ is.null(.x$error))
+    }
+
+    successful_fits <- c(
+        fit_branch(starting_thetas_neg, lower = -100,   upper = -1e-6),
+        fit_branch(starting_thetas_pos, lower = 1e-6,   upper = 100)
+    )
+
+    if(length(successful_fits) == 0){
+        # None of the starting values on either branch converged -- same
+        # fallback behavior as the original uniroot approach.
+        mle_estimate <- NaN
+    } else {
+        # Among all converged fits (both branches), keep the one with the
+        # highest likelihood (i.e. lowest negative log-likelihood).
+        nll_values <- purrr::map_dbl(
+            successful_fits,
+            ~ -as.numeric(bbmle::logLik(.x$result))
+        )
+        best_fit <- successful_fits[[which.min(nll_values)]]$result
+        mle_estimate <- bbmle::coef(best_fit)[["theta"]]
     }
 
 
     # get the expected value as the score
 
-    if(mle_estimate != 0){
-        sparoscore <- exp(mle_estimate)/(exp(mle_estimate) - 1) - 1/mle_estimate
+    if(is.na(mle_estimate)){
+        sparoscore <- NaN
     }
-    else{
+    else if(mle_estimate == 0){
         sparoscore <- 1/2
     }
+    else{
+        sparoscore <- exp(mle_estimate)/(exp(mle_estimate) - 1) - 1/mle_estimate
+    }
 
-    return(mle_estimate)
+    return(sparoscore)
+
+
+
+    # ------------------- #
+
+
 
     # # Cap ranks at 0, if they are less than rank_cap
     # ranks_vector[ranks_vector < rank_cap] <- 0
