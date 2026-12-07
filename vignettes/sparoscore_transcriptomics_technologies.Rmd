@@ -472,7 +472,8 @@ DimPlot(ifnb, reduction = "umap", group.by = "stim")
 
 # visualise the SPAROscores in umap
 FeaturePlot( ifnb, features = "IFN_SPAROscore", 
-             reduction = "umap") 
+             reduction = "umap") +
+  scale_color_distiller(palette = "Spectral")
 ```
 It can be seen that the cells exhibiting strong activation of the interferon 
 pathway are readily identified by SPAROscore, 
@@ -629,7 +630,7 @@ spatial coordinates, tissue images, and manually annotated cortical layers.
 ## Visualise the tissue morphology
 ```{r sp-2}
 # for simplicity of the vignette, work with one sample
-dlpfc_spe <- dlpfc_spe[ , dlpfc_spe$sample_id == "151675"]
+dlpfc_spe <- dlpfc_spe[ , dlpfc_spe$sample_id == "151676"]
 
 # visualise the cortical annotations
 vis_clus(spe = dlpfc_spe, 

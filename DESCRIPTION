@@ -28,6 +28,8 @@ Imports:
     MatrixGenerics,
     matrixStats,
     methods,
+    purrr,
+    bbmle,
     sparseMatrixStats,
     stats
 Suggests: 

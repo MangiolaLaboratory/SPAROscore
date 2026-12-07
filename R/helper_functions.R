@@ -64,309 +64,164 @@ validate_signature <- function(signature, all_genes){
              No signature genes are present in the input dataset")
     }
 
-    return(list(valid_genes = valid_signature, missing_genes = invalid_genes))
+    return(valid_signature)
 }
 
 
 
 
-#' Impute ranks for missing signature genes
+#' Merge the lowest-ranked genes into a single shared rank
 #'
-#' Replaces missing signature genes by assigning each of them a rank equal to
-#' `rank_cap`. The imputed ranks are appended to the supplied vector of
-#' available gene ranks, producing a complete rank vector for downstream
-#' signature scoring.
+#' For each column of a rank matrix, assigns the same rank (the column
+#' minimum) to all genes whose rank is among the `n_merge` smallest
+#' distinct rank values. This collapses the least-expressed genes in each
+#' sample, cell, or spatial location into one tied group.
+#'
+#' `get_ranks()` uses this function to apply a combined censoring to
+#' low-expressed genes, so that small differences among them, which are
+#' mostly noise, do not influence the score.
+#'
 #'
 #' @noRd
 #'
 #'
-#' @param incomplete_ranks Numeric vector containing the ranks of signature
-#'   genes that are present in a cell, sample, or spatial location.
-#'
-#' @param rank_cap Numeric value used to impute ranks for missing genes.
-#'   Typically represents the maximum rank considered during scoring.
-#'
-#'
-#' @param missing_genes Character vector of signature genes that are absent
-#'   from the input data and therefore require rank imputation.
-#'
-#'
-#' @return A numeric vector containing the original ranks in
-#'   `incomplete_ranks` followed by imputed ranks for each gene in
-#'   `missing_genes`.
-#'
-#'
 #' @details
-#' One value equal to `rank_cap` is added for each gene listed in
-#' `missing_genes`. If `missing_genes` is empty, the input vector is returned
+#' The selection is based on distinct rank values, not on a count of genes.
+#' If several genes are tied at one of the lowest ranks, all of them are
+#' merged, so more than `n_merge` genes may be affected in a column.
+#' `NA` (if any) are ignored when determining the minimum, and are left
 #' unchanged.
 #'
 #'
-#' Example of how to use the function
-#' impute_missing_gene_ranks(
-#'   incomplete_ranks = c(1, 2, 3, 4, 5, 6, 7, 8),
-#'   rank_cap = 5,
-#'   missing_genes = c("CD27", "CD28")
+#' @param ranks A numeric matrix of gene ranks, as produced by
+#'   [get_ranks()]. Rows correspond to genes and columns correspond to
+#'   samples, cells, or spatial locations.
+#'
+#'
+#' @param n_merge A positive integer giving the number of lowest distinct
+#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
+#'
+#'
+#' @returns A matrix with the same dimensions and dimnames as `ranks`, in
+#'   which the `n_merge` lowest distinct rank values in each column have
+#'   been replaced by that column's minimum rank.
+#'
+#'
+#' @seealso [get_ranks()]
+#'
+#'
+#' @examples
+#' ranks <- cbind(
+#'   cell1 = c(1, 2, 3, 4, 5, 6),
+#'   cell2 = c(3, 1, 2, 6, 5, 4)
 #' )
 #'
-#'
-impute_missing_gene_ranks <- function(incomplete_ranks,rank_cap, missing_genes){
+#' # Merge the three lowest ranks in each column into rank 1
+#' merge_minimum_n(ranks, n_merge = 3)
+merge_minimum_n <- function(ranks, n_merge = 4) {
 
-    # if no genes are missing, use incomplete ranks
-    if (is.null(missing_genes) || length(missing_genes) == 0) {
-        return(incomplete_ranks)
+    # Loop through each column of the ranks matrix
+    for (j in seq_len(ncol(ranks))) {
+
+        # Get the unique values in column j and sort them in ascending order
+        vals <- sort(unique(ranks[, j]))
+
+        # Select the n_merge smallest unique values,
+        # or fewer if the column has less than n_merge unique values
+        lowest <- vals[seq_len(min(n_merge, length(vals)))]
+
+        # Find every row in column j whose value is one
+        # of the n_merge smallest unique values, and replace
+        # those values with the minimum value of that column
+        ranks[ranks[, j] %in% lowest, j] <- min(ranks[, j], na.rm = TRUE)
     }
 
-    # Create the additional rows of imputed ranks as a separate matrix
-    imputed_ranks <- rep(rank_cap, length(missing_genes))
-
-    # Append the imputed matrix to in incomplete gene ranks
-    full_gene_ranks <- c(incomplete_ranks, imputed_ranks)
-
-    return(full_gene_ranks)
+    # Return the modified matrix
+    return(ranks)
 }
 
 
-#' Append a numeric vector as a new row to a matrix-like object
-#'
-#' Appends a numeric vector to a matrix-like object while preserving the
-#' original object class. Supported input types include base R matrices,
-#' Matrix::sparseMatrix objects, and DelayedArray::DelayedMatrix objects.
-#'
-#' The supplied vector is converted to the appropriate one-row representation
-#' before being combined with the input object.
-#'
-#' @noRd
+#' Compute gene ranks from an expression count matrix
 #'
 #'
-#' @param matrix_like_object A matrix-like object to which a new row will be
-#' appended. Supported classes are base matrices, sparse matrices from the
-#' Matrix package, and delayed matrices from the DelayedArray package.
-#' @param numeric_vector Numeric vector to append as a new row. Its length must
-#' equal the number of columns in matrix_like_object.
-#'
-#'
-#' @return An object of the same class as matrix_like_object, with
-#' numeric_vector appended as an additional row.
+#' Ranks genes within each column (sample, cell, or spatial location) of a
+#' count matrix, then merges the lowest-ranked genes in each column into a
+#' single tied rank. Ranking uses [MatrixGenerics::colRanks()], so base,
+#' sparse, and delayed matrices are all supported.
 #'
 #'
 #' @details
-#' The function validates that the length of numeric_vector matches the
-#' number of columns in matrix_like_object. An error is raised if the
-#' dimensions are incompatible or if the supplied object class is not
-#' supported.
+#' Counts are ranked in ascending order within each column, so the
+#' least-expressed gene receives rank 1 and the most-expressed gene receives
+#' the highest rank. Ties are assigned the minimum rank (`ties.method =
+#' "min"`). In particular, all genes with zero counts in a column share rank
+#' 1.
+#'
+#' After ranking, [merge_minimum_n()] collapses the `n_merge` lowest distinct
+#' rank values in each column into that column's minimum rank. This applies a
+#' common censoring to low-expressed genes, whose relative order is largely
+#' noise.
+#'
+#' A message reports whether the input is a base matrix, sparse matrix, or
+#' delayed matrix.
 #'
 #'
-#' Example of how to use the function
-#' # Base matrix
-#' mat <- matrix(1:6, nrow = 2)
-#' append_to_matrix_like_object(mat, c(7, 8, 9))
-#'
-#' # Sparse matrix
-#' sparse_mat <- Matrix::Matrix(mat, sparse = TRUE)
-#' append_to_matrix_like_object(sparse_mat, c(7, 8, 9))
-#'
-#' # Delayed matrix
-#' delayed_mat <- DelayedArray::DelayedArray(mat)
-#' append_to_matrix_like_object(delayed_mat, c(7, 8, 9))
+#' @param counts A matrix-like object of expression counts with genes in rows
+#'   and samples, cells, or spatial locations in columns. Must have both row
+#'   names (gene IDs) and column names. Supported classes are base matrices,
+#'   sparse matrices (`Matrix::sparseMatrix`), and delayed matrices
+#'   (`DelayedArray::DelayedMatrix`).
 #'
 #'
-append_to_matrix_like_object <- function(matrix_like_object, numeric_vector){
-    if(ncol(matrix_like_object) != length(numeric_vector)){
-        stop("SPAROscore says:
-             Cannot append cap values. Length not equal to columns")
-    }
-
-    if(inherits(matrix_like_object, "DelayedMatrix")){
-        #convert numeric vector to delayedmatrix
-        delayed_vector <- DelayedArray::DelayedArray(
-            matrix(numeric_vector, nrow = 1))
-        return(DelayedArray::rbind(matrix_like_object, delayed_vector))
-    }
-    else if(inherits(matrix_like_object, "sparseMatrix")){
-        #convert numeric vector to sparsematrix
-        sparse_vector <- Matrix::Matrix(numeric_vector, nrow = 1, sparse = TRUE)
-        return(rbind(matrix_like_object, sparse_vector))
-    }
-    else if(is.matrix(matrix_like_object)){
-        return(rbind(matrix_like_object, numeric_vector))
-    }
-    else{
-        stop("SPAROscore says: Unsupported file type for counts/caps")
-    }
-}
-
-
-#' Compute column-wise geometric mean expression values
-#'
-#' Computes the geometric mean expression for each sample, cell, or spatial
-#' location in a count matrix. These values are used to derive rank caps for
-#' downstream signature scoring.
-#'
-#' The geometric mean is calculated as:
-#' \deqn{\exp(\mathrm{mean}(\log(1 + x)))}
-#' where \eqn{x} represents the expression values in a column.
-#'
-#' @keywords internal
+#' @param n_merge A positive integer giving the number of lowest distinct
+#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
+#'   See [merge_minimum_n()].
 #'
 #'
-#' @param counts A matrix-like object containing expression counts, with
-#' genes in rows and samples, cells, or spatial locations in columns.
-#' Supported inputs include base matrices, sparse matrices
-#' (Matrix::sparseMatrix), and delayed matrices
-#' (DelayedArray::DelayedMatrix).
+#' @returns An integer matrix of column-wise gene ranks with the same
+#'   dimensions and dimnames as `counts`. Lower ranks correspond to lower
+#'   expression.
 #'
 #'
-#' @return A numeric vector containing the column-wise geometric mean
-#' expression values. The length of the vector equals the number of columns
-#' in counts.
+#' @seealso [merge_minimum_n()]
 #'
 #'
-#' @details
-#' A pseudocount of 1 is added to all expression values before log
-#' transformation to avoid undefined values for zero counts. Missing values are
-#' ignored when computing the mean log expression.
-#'
-#'
-#' Example of how to use the function
+#' @examples
 #' counts <- matrix(
-#' c(0, 5, 10,
-#' 2, 0, 20,
-#' 1, 3, 0),
-#' nrow = 3
+#'     c(0, 5, 10, 2, 8, 0,
+#'       1, 0, 7, 3, 9, 4),
+#'     nrow = 6,
+#'     dimnames = list(paste0("gene", 1:6), c("cell1", "cell2"))
 #' )
 #'
-#' compute_geometric_average(counts)
-#'
-#'
-compute_geometric_average <-function(counts){
-    message("SPAROscore says: Calculating column-wise geometric averages")
-    # cap_values <- apply(counts, 2,
-    #                     function(x){exp(mean(log(1+ x),
-    #                                          na.rm = TRUE))})
-
-    cap_values <- exp(MatrixGenerics::colMeans(log1p(counts), na.rm = TRUE))
-    return(cap_values)
-}
-
-
-#' Generate ranks from expression count data
-#'
-#' Computes column-wise gene expression ranks from a count matrix and derives
-#' rank caps for each sample, cell, or spatial location. Ranking is performed
-#' using MatrixGenerics::colRanks(), allowing efficient processing of dense,
-#' sparse, and delayed matrix representations.
-#'
-#' Rank caps are incorporated by temporarily appending a row of cap expression
-#' values to the count matrix before ranking. The resulting rank of each cap
-#' value is returned separately from the gene rank matrix.
+#' # Rank genes, merging the two lowest distinct ranks in each cell
+#' get_ranks_from_counts(counts, n_merge = 2)
 #'
 #' @noRd
 #'
 #'
-#' @param counts A matrix-like object containing expression counts, with
-#' genes in rows and samples, cells, or spatial locations in columns.
-#' Supported inputs include base matrices, sparse matrices
-#' (Matrix::sparseMatrix), and delayed matrices
-#' (DelayedArray::DelayedMatrix).
-#'
-#'
-#' @param count_caps Optional numeric vector containing the expression values
-#' used as rank caps for each column. The length must equal the number of
-#' columns in counts. By default, column-wise geometric mean
-#' expression values computed by compute_geometric_average() are used.
-#'
-#'
-#' @param handle_ties Character string specifying how tied expression values
-#' are ranked. Passed directly to MatrixGenerics::colRanks() via the
-#' ties.method argument. Supported options are:
-#' \describe{
-#' \item{"min"}{Assign the minimum rank to tied values (default).}
-#' \item{"max"}{Assign the maximum rank to tied values.}
-#' \item{"average"}{Assign the average rank to tied values.}
-#' \item{"random"}{Break ties at random.}
-#' }
-#'
-#'
-#' @return A named list with two elements:
-#' \describe{
-#' \item{ranks}{A matrix of column-wise gene ranks. Lower rank values
-#' correspond to higher expression levels. The matrix is typically of type
-#' integer, except when handle_ties = "average", in which case it is
-#' numeric.}
-#'
-#' \item{rank_caps}{A numeric vector containing the rank assigned to the cap
-#' value in each column.}
-#' }
-#'
-#'
-#' @details
-#' Gene expression values are ranked in descending order by applying
-#' MatrixGenerics::colRanks() to the negated count matrix. Consequently, the
-#' most highly expressed gene in a column receives rank 1.
-#'
-#' To determine cap ranks, the supplied cap values are appended as an
-#' additional row prior to ranking. After ranking, gene ranks and cap ranks are
-#' separated and returned independently.
-#'
-#' Informative messages are printed indicating whether ranking is being
-#' performed on a base matrix, sparse matrix, or delayed matrix object.
-#'
-#'
-#' Example of how to use the function
-#' # Compute ranks using geometric mean expression as rank caps
-#' rank_results <- get_ranks_from_counts(counts)
-#'
-#' # Specify custom cap values
-#' rank_results <- get_ranks_from_counts(
-#' counts,
-#' count_caps = rep(10, ncol(counts))
-#' )
-#'
-#'
-get_ranks_from_counts <- function(counts,
-                                count_caps =
-                                    compute_geometric_average(counts),
-                                handle_ties = "min"){
-
-
-
-    # check validity of handle_ties input
-    if(!(handle_ties %in%
-         c("min", "max", "average", "random"))){
-        stop("SPAROscore says: Invalid value provided for handle_ties
-             Limit to using 'min', 'max', 'average' or 'random'")
-    }
-
+get_ranks_from_counts <- function(counts, n_merge = 4){
     # Ensure rownames exist
     if(is.null(rownames(counts))){
-        stop("SPAROscore says:
-             counts data do not have rownames. Add gene ids/names as rownames")
+        stop("SPAROscore says: Counts data do not have rownames.
+             Please add gene ids/names as rownames")
+    }
+
+    if(anyDuplicated(rownames(counts))){
+        stop("SPAROscore says: Duplicate genes present in the data.
+             Kindly remove duplicate genes")
     }
 
     # Ensure colnames exist
     if(is.null(colnames(counts))){
-        stop("SPAROscore says: counts data do not have colnmaes")
+        stop("SPAROscore says: counts data do not have colnames.")
     }
-
-
-    # Compute rank caps' expression values or use user input
-    if(length(count_caps) == ncol(counts)){
-        cap_values <- count_caps
-    }
-    else{
-        stop("SPAROscore says: Length of user entered count_caps are
-        not matching the column count of counts")
-    }
-
 
 
     # get original rownames and column names fo count_data
     count_data_rnames <- rownames(counts)
     count_data_cnames <- colnames(counts)
 
-    # append expression caps as the last row to count_data  before ranking
-    counts <- append_to_matrix_like_object(counts, cap_values)
 
 
     # print message to user as to what object is being used
@@ -381,305 +236,527 @@ get_ranks_from_counts <- function(counts,
     }
 
 
-
     # Rank each column of gene expressions along with the expression caps
-    full_rank_data <- MatrixGenerics::colRanks(-counts,
-                                          ties.method = handle_ties,
-                                          preserveShape = TRUE,
-                                          useNames =  FALSE)
+    ranks <- MatrixGenerics::colRanks(counts,
+                                      ties.method = "min",
+                                      preserveShape = TRUE,
+                                      useNames =  FALSE)
 
-    # Force matrix representation
-    full_rank_data <- as.matrix(full_rank_data)
+    # merge the n minimum values for each column of the ranks matrix
+    ranks <- merge_minimum_n(ranks = ranks, n_merge = n_merge)
 
     # port column names and rownames from count_data to full_rank_data
-    rownames(full_rank_data) <- c(count_data_rnames, "rank_caps")
-    colnames(full_rank_data) <- count_data_cnames
+    rownames(ranks) <- count_data_rnames
+    colnames(ranks) <- count_data_cnames
 
-    # Extract gene ranks while preserving matrix dimensions
-    gene_ranks <- full_rank_data[count_data_rnames, ,drop = FALSE]
-
-    # Extract rank caps while converting to vector
-    rank_caps <- full_rank_data["rank_caps", , drop = TRUE]
-
-
-    # separate the ranks and rank caps and return
-
-    return(list(ranks = gene_ranks,
-                rank_caps = rank_caps))
+    return(ranks)
 }
 
 
 
 
 
+#' Get the tie-block rank range for signature genes
+#'
+#' For each signature gene present in a ranked gene vector, returns the
+#' lowest and highest rank of the tie block that the gene belongs to. A tie
+#' block is the set of genes sharing the same rank value.
+#'
+#'
+#' @details
+#' `rank_vector` is assumed to contain ranks computed with
+#' `ties.method = "min"` (as in [get_ranks_from_counts()]), so each tie block
+#' starts at its shared rank value and ends one position before the next
+#' distinct rank. The last block ends at `length(rank_vector)`. Because
+#' [merge_minimum_n()] also assigns the minimum rank to the merged genes, its
+#' output can be used directly.
+#'
+#' Signature genes absent from `names(rank_vector)` are dropped, and
+#' duplicate signature genes are counted once.
+#'
+#'
+#' @param rank_vector A named numeric vector of gene ranks for one sample,
+#'   cell, or spatial location. Names must be gene IDs, must be unique, and
+#'   no ranks may be `NA`.
+#'
+#'
+#' @param signature A character vector of signature gene IDs.
+#'
+#'
+#' @returns A data frame with one row per signature gene found in
+#'   `rank_vector`, in the order they appear in `signature`. Row names are
+#'   gene IDs. Columns are `min_rank`, the gene's rank (start of its tie
+#'   block), and `max_rank`, the last rank position covered by the block. If
+#'   no signature genes are found, a zero-row data frame with the same
+#'   columns is returned.
+#'
+#'
+#' @examples
+#' ranks <- c(g1 = 1, g2 = 1, g3 = 3, g4 = 4, g5 = 4, g6 = 6)
+#' get_gene_rank_tie_blocks(ranks, c("g2", "g4", "g6", "missing_gene"))
+#' #    min_rank max_rank
+#' # g2        1        2
+#' # g4        4        5
+#' # g6        6        6
+#'
+#'
+#' @noRd
+get_gene_rank_tie_blocks <- function(rank_vector, signature) {
 
-#' Compute a SPAROscore for a single sample, cell, or spatial location
+    if (is.null(names(rank_vector))) {
+        stop("SPAROscore says: Ranks must be named by genes.", call. = FALSE)
+    }
+    if (anyNA(rank_vector)) {
+        stop("SPAROscore says: Ranks must not contain NA values.",
+             call. = FALSE)
+    }
+
+    # Remove duplicate signature genes and keep those present in the ranks
+    signature <- unique(signature)
+    gene_set <- intersect(signature, names(rank_vector))
+
+    # Return an empty result if no signature genes are found
+    if (length(gene_set) == 0) {
+        return(data.frame(
+            min_rank = numeric(0),
+            max_rank = numeric(0),
+            row.names = character(0)
+        ))
+    }
+
+    # Extract minimum ranks
+    gene_min_ranks <- rank_vector[gene_set]
+
+    # Find unique ranks and their next highest values
+    sorted_ranks <- sort(unique(rank_vector))
+
+    # Find the position of each gene's minimum rank
+    rank_indices <- match(gene_min_ranks, sorted_ranks)
+
+    # Identify the next highest rank
+    next_gene_ranks <- sorted_ranks[rank_indices + 1]
+
+    # Handle genes in the final tie block
+    next_gene_ranks[is.na(next_gene_ranks)] <- length(rank_vector) + 1
+
+    # Calculate maximum ranks
+    gene_max_ranks <- next_gene_ranks - 1
+
+    data.frame(
+        min_rank = unname(gene_min_ranks),
+        max_rank = unname(gene_max_ranks),
+        row.names = gene_set
+    )
+}
+
+
+
+#' Sum the discrete exponential over a block of ranks
 #'
-#' Calculates the SPAROscore for a single expression profile using the ranks of
-#' genes in a signature and a corresponding rank cap. The score is based on the
-#' normalized Spearman footrule distance between the observed signature gene
-#' ranks and the worst-case ranking in which all genes are assigned the rank
-#' cap.
 #'
-#' Prior to scoring, all ranks greater than rank_cap are truncated to
-#' rank_cap. Missing signature genes can either be ignored or imputed with
-#' the capped rank.
+#' Computes the sum of the discrete exponential model terms
+#' \eqn{e^{\theta r / G}} for all integer ranks \eqn{r} from `min_rank` to
+#' `max_rank`, inclusive. It uses the closed form of the geometric series
+#' instead of summing term by term:
+#' \deqn{\sum_{r=a}^{b} e^{kr} = e^{ak} \frac{e^{(b-a+1)k} - 1}{e^{k} - 1},
+#' \quad k = \theta / G}
+#' For `theta = 0` every term equals 1 and the sum is the block length.
+#'
+#'
+#' @details
+#' For large `abs(theta)` the result may overflow to `Inf`
+#' or underflow to 0. So SPAROscore by default checks for `abs(theta)` < 500
+#'
+#'
+#' @param min_rank Integer (or vector of integers) giving the first rank in
+#'   the block.
+#'
+#'
+#' @param max_rank Integer (or vector of integers) giving the last rank in
+#'   the block. Must be at least `min_rank - 1`; equal to `min_rank - 1`
+#'   gives an empty block with sum 0.
+#'
+#'
+#' @param n_genes A single positive integer, the total number of genes.
+#'
+#'
+#' @param theta A single number, the skew parameter of the model.
+#'
+#'
+#'
+#' @returns A numeric vector the same length as `min_rank` and `max_rank`
+#'   containing the block sums.
+#'
+#'
+#'
+#' @examples
+#' # Closed form matches the direct sum
+#' sum_discrete_exponential(3, 7, n_genes = 100, theta = 2)
+#' sum(exp(2 * (3:7) / 100))
 #'
 #' @noRd
 #'
 #'
-#' @param signature_ranks_vector Numeric or integer vector containing the ranks
-#' of signature genes for a single sample, cell, or spatial location.
+sum_discrete_exponential <- function(min_rank, max_rank, n_genes, theta){
+
+    if (length(theta) != 1 || length(n_genes) != 1) {
+        stop("SPAROscore says: theta and n_genes must be single values.",
+             call. = FALSE)
+    }
+    if (any(max_rank < min_rank - 1)) {
+        stop("SPAROscore says: max_rank must not be less than min_rank - 1.",
+             call. = FALSE)
+    }
+
+    # get parameters to feed in the closed form solution
+    block_length <- max_rank - min_rank + 1
+    rate <- theta / n_genes
+
+    if (theta == 0) {
+        # With no skew every rank contributes exp(0) = 1
+        block_sum <- block_length
+    }
+    else{
+        # Geometric series sum; expm1() keeps precision when rate is small
+        block_sum <- exp(min_rank*rate)*expm1(block_length*rate)/expm1(rate)
+    }
+
+    return(block_sum)
+}
+
+
+
+
+#' Sum rank-weighted discrete exponential terms over a block of ranks
+#'
+#' Computes the sum of \eqn{r e^{\theta r / G}} for all integer ranks
+#' \eqn{r} from `min_rank` to `max_rank`, inclusive, using the closed form
+#' of the arithmetico-geometric series. With \eqn{k = \theta / G} and
+#' \eqn{a}, \eqn{b} the first and last rank:
+#' \deqn{\sum_{r=a}^{b} r e^{kr} = e^{ak}
+#' \frac{b e^{(b-a+2)k} - (b+1) e^{(b-a+1)k} - (a-1) e^{k} + a}
+#' {(e^{k} - 1)^2}}
+#' For `theta = 0` this reduces to the arithmetic series
+#' \eqn{(b - a + 1)(a + b) / 2}.
 #'
 #'
-#' @param rank_cap Numeric value used to cap gene ranks before score
-#' calculation. Typically corresponds to the rank of the geometric mean
-#' expression value for the sample.
+#' @param min_rank Integer (or vector of integers), the first rank in the
+#'   block.
 #'
 #'
-#' @param handle_missing_genes Character string specifying how signature genes
-#' absent from the input data should be handled:
-#' \itemize{
-#' \item "skip" (default): exclude missing genes from the score
-#' calculation.
-#' \item "impute": include missing genes by assigning them the capped
-#' rank value (rank_cap).
-#' }
+#' @param max_rank Integer (or vector of integers), the last rank in the
+#'   block. Must be at least `min_rank - 1`; equal to `min_rank - 1` gives
+#'   an empty block with sum 0.
 #'
 #'
-#' @param missing_geneset Character vector containing signature genes that are
-#' not present in the input dataset.
+#' @param n_genes A single positive integer, the total number of genes.
 #'
 #'
-#' @return A single numeric value representing the SPAROscore for the specified
-#' sample, cell, or spatial location.
+#' @param theta A single number, the skew parameter of the model.
+#'
+#'
+#' @returns A numeric vector the same length as `min_rank` and `max_rank`
+#'   containing the rank-weighted block sums.
+#'
+#'
+#' @examples
+#' sum_rank_weighted_discrete_exponential(3, 7, n_genes = 100, theta = 2)
+#' sum((3:7) * exp(2 * (3:7) / 100))
+#'
+#' @noRd
+#'
+#'
+sum_rank_weighted_discrete_exponential <- function(min_rank, max_rank,
+                                                   n_genes, theta) {
+
+    if (length(theta) != 1 || length(n_genes) != 1) {
+        stop("SPAROscore says: theta and n_genes must be single values.",
+             call. = FALSE)
+    }
+    if (any(max_rank < min_rank - 1)) {
+        stop("SPAROscore says: max_rank must not be less than min_rank - 1.",
+             call. = FALSE)
+    }
+
+    # get parameters to feed in the closed form solution
+    block_length <- max_rank - min_rank + 1
+    rate <- theta / n_genes
+
+
+    if (theta == 0) {
+        # With no skew this is the arithmetic series min_rank + ... + max_rank
+        weighted_block_sum <- block_length*(min_rank + max_rank)/2
+    }
+    else{
+        # Factoring out exp(min_rank * rate) term from the closed form solution to
+        # keep the remaining exponents small for computation
+        block_terms <- max_rank * exp((block_length + 1) * rate) -
+            (max_rank + 1) * exp(block_length * rate) -
+            (min_rank - 1) * exp(rate) +
+            min_rank
+
+        weighted_block_sum <- exp(min_rank*rate)*block_terms/expm1(rate)^2
+    }
+
+    return(weighted_block_sum)
+}
+
+
+
+#' Estimate the sparoscore for one cell
+#'
+#' Fits a discrete exponential model of rank to the signature genes in one
+#' sample, cell, or spatial location. The model gives rank \eqn{r} probability
+#' proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
+#' genes and \eqn{\theta} is a skew parameter. Each signature gene's
+#' likelihood is the total model probability of its tie block, so tied genes
+#' (including those merged by [merge_minimum_n()]) are not treated as having
+#' distinct ranks. The maximum likelihood estimate of \eqn{\theta} is found
+#' by root finding on the derivative of the log-likelihood, and the score is
+#' the normalized expected rank under the fitted model.
 #'
 #'
 #' @details
-#' The SPAROscore is computed in four steps:
-#' \enumerate{
-#' \item All ranks greater than rank_cap are replaced with rank_cap.
-#' \item Missing genes are optionally imputed with the capped rank.
-#' \item The Spearman footrule distance between the observed ranks and the
-#' worst-case ranking (all genes assigned rank_cap) is calculated.
-#' \item The distance is normalized by the maximum theoretically possible
-#' Spearman footrule distance for a signature of the same size.
-#' }
+#' Ranks are assumed to be ascending with `ties.method = "min"`, as produced
+#' by [get_ranks_from_counts()]. Rank 1 is the lowest-expressed gene, so
+#' scores above 0.5 mean the signature genes are concentrated among the
+#' highest-expressed genes, and scores below 0.5 mean the opposite.
 #'
-#' Scores range from 0 to 1, where larger values indicate that signature genes
-#' tend to have higher expression ranks relative to the cap.
+#' The total number of genes \eqn{G} is `length(rank_vector)`.
 #'
+#' The score is \eqn{(E[r] - 0.5) / G}, where \eqn{E[r]} is the expected
+#' rank at the estimated \eqn{\theta}. It equals 0.5 when \eqn{\theta = 0}
+#' (no skew) and lies between about 0 and 1.
 #'
-#' Example of how to use the function
-#' # validate gene signatures
-#' num_genes <- nrow(counts)
-#' valid_gene_signature <- validate_signature(signatures,
-#' rownames(counts))
-#'
-#' valid_genes <- valid_gene_signature$valid_genes
-#' missing_genes <- valid_gene_signature$missing_genes
-#'
-#' # get ranks
-#' ranks <- get_ranks(counts)
+#' The derivative of the log-likelihood is searched for a root within
+#' `theta_bounds`. If it does not change sign over that interval,
+#' \eqn{\theta} is set to the nearest bound, so the score is the one at
+#' that bound ("at or beyond the bound"). Only signature genes present in
+#' `rank_vector` are used.
 #'
 #'
-#'
-#' compute_sparoscore_per_cell(
-#' signature_ranks_vector = ranks$ranks[signatures, cell_id],
-#' rank_cap = ranks$rank_caps[cell_id],
-#' handle_missing_genes = "skip",
-#' missing_geneset = missing_genes)
+#' @param rank_vector A named numeric vector of gene ranks for one cell. See
+#'   [get_gene_rank_tie_blocks()] for the requirements.
 #'
 #'
+#' @param signature A character vector of signature gene IDs.
 #'
-compute_sparoscore_per_cell <- function(signature_ranks_vector, rank_cap,
-                               handle_missing_genes = "skip", missing_geneset){
+#'
+#' @param theta_bounds A numeric vector of length 2 giving the search range
+#'   for `theta`. Defaults to `c(-500, 500)`. Magnitudes much beyond 700 risk
+#'   overflow.
+#'
+#'
+#' @returns A single number, the normalized expected rank at the fitted
+#'   skew (the SPAROscore). 0.5 is returned if no signature genes are
+#'   present, or if all signature genes are tied in one block covering every
+#'   rank (the skew is then not identifiable).
+#'
+#'
+#' @seealso [get_gene_rank_tie_blocks()], [sum_discrete_exponential()],
+#'   [sum_rank_weighted_discrete_exponential()]
+#'
+#' @examples
+#' ranks <- setNames(1:1000, paste0("g", 1:1000))
+#'
+#' # Signature genes among the highest ranks: score > 0.5
+#' compute_sparoscore_per_cell(ranks, paste0("g", 901:950))
+#'
+#' @noRd
+compute_sparoscore_per_cell <- function(rank_vector,
+                                        signature,
+                                        theta_bounds = c(-500, 500)) {
 
 
-    # check validity of input
-    if(!(handle_missing_genes %in% c("skip", "impute"))){
-        stop("SPAROscore says: Invalid value provided for handle_missing_genes.
-             Limit to using 'skip' or 'impute'")
+    if (length(theta_bounds) != 2 || theta_bounds[1] >= theta_bounds[2]) {
+        stop("SPAROscore says: theta_bounds must be c(lower, upper) with ",
+             "lower < upper.", call. = FALSE)
     }
 
+    # get total number of genes
+    n_genes <- length(rank_vector)
 
-    # Cap ranks at rank_cap, if they are more than rank_cap
-    signature_ranks_vector[signature_ranks_vector > rank_cap] <- rank_cap
+    # Tie blocks of the signature genes present in the ranks
+    rank_blocks <- get_gene_rank_tie_blocks(rank_vector, signature)
+    min_ranks <- rank_blocks$min_rank
+    max_ranks <- rank_blocks$max_rank
+    n_signature <- nrow(rank_blocks)
 
-
-
-    # Handle missing genes in gene_signature
-    if(handle_missing_genes == "impute"){
-        if(length(missing_geneset) > 0){
-            signature_ranks_vector <- impute_missing_gene_ranks(
-                signature_ranks_vector, rank_cap, missing_geneset)
-        }
+    # No signature genes, or all tied in one block spanning every rank:
+    # the likelihood is flat, so theta cannot be estimated
+    if (n_signature == 0 || all(min_ranks == 1 & max_ranks == n_genes)) {
+        return(0.5)
     }
 
-    # worst case scenario of ranks for the geneset is all of them being rank_cap
-    # Calculate Spearman's footrule distance from the worst case ranks
-    spearman_footrule <- sum(abs(rank_cap - signature_ranks_vector))
+    # Expected rank under the model over all ranks 1..n_genes
+    mean_rank_all <- function(theta) {
+        sum_rank_weighted_discrete_exponential(
+            min_rank = 1, max_rank = n_genes, n_genes = n_genes, theta = theta
+        ) / sum_discrete_exponential(
+            min_rank = 1, max_rank = n_genes, n_genes = n_genes, theta = theta
+        )
+    }
 
+    # Derivative of the log-likelihood with respect to theta:
+    # (1/n_genes) * [sum of block mean ranks - n_signature * full mean rank]
+    loglik_derivative <- function(theta) {
 
+        # get the loglik_derivative term that correspond to each signature gene
+        block_mean_ranks <-
+            sum_rank_weighted_discrete_exponential(
+                min_ranks, max_ranks, n_genes, theta
+            ) / sum_discrete_exponential(
+                min_ranks, max_ranks, n_genes, theta
+            )
 
-    # Calculate theoretically possible max possible Spearman footrule distance
-    max_spearman_footrule <- sum(abs(
-        rank_cap - seq_along(signature_ranks_vector)))
+        # get the loglik_derivative term that arises from all signature ranks
+        observed_term <- sum(block_mean_ranks)
 
+        # compute the term that arises from the normalising factor
+        expected_term <- n_signature*mean_rank_all(theta)
 
-    # Calculate normalised spearman footrule distance
-    final_sparoscore <- spearman_footrule/max_spearman_footrule
+        # compute the full log likelihood function
+        log_likelihood <- (observed_term - expected_term)/n_genes
 
-    return(final_sparoscore)
+        return(log_likelihood)
+    }
+
+    # get boundary values for theta and the log_likelihood_derivative
+    lower <- theta_bounds[1]
+    upper <- theta_bounds[2]
+    derivative_lower <- loglik_derivative(lower)
+    derivative_upper <- loglik_derivative(upper)
+
+    # if theta boundary provided is narrow, let the user know
+    if (!is.finite(derivative_lower) || !is.finite(derivative_upper)) {
+        stop("SPAROscore says: likelihood derivative is not finite at the ",
+             "theta bounds. Provide narrower theta_bounds.", call. = FALSE)
+    }
+
+    # The derivative is expected to be positive at the lower bound and
+    # negative at the upper bound. Otherwise there is no interior root and
+    # the estimate is censored at the nearest bound.
+    if (derivative_lower <= 0) {
+        theta_mle <- lower
+    } else if (derivative_upper >= 0) {
+        theta_mle <- upper
+    } else {
+        theta_mle <- stats::uniroot(
+            f = loglik_derivative,
+            interval = c(lower, upper),
+            f.lower = derivative_lower,
+            f.upper = derivative_upper,
+            tol = 1e-6
+        )$root
+    }
+
+    # Score: expected rank at the MLE, scaled so that theta = 0 gives 0.5
+    sparoscore <- (mean_rank_all(theta_mle) - 0.5) / n_genes
+
+    return(sparoscore)
 }
 
 
 
 #' Compute SPAROscores for a gene signature
 #'
-#' Computes SPAROscores for all samples, cells, or spatial locations using
-#' pre-computed ranks and rank caps. Scores quantify the enrichment of a
-#' gene signature based on the normalized Spearman footrule distance between
-#' observed signature gene ranks and the corresponding rank cap.
+#' Computes a SPAROscore for every sample, cell, or spatial location in a
+#' rank matrix. For each column, a discrete exponential model of rank is fitted
+#' to the signature genes, and the score is the normalized expected rank under
+#' the fitted model. See [compute_sparoscore_per_cell()] for details.
 #'
-#' Signature genes that are not present in the ranked dataset can either be
-#' excluded from the calculation or imputed using the capped rank value.
+#'
+#' @details
+#' Ranks are assumed to be ascending with `ties.method = "min"`, as produced
+#' by [get_ranks_from_counts()]. Scores above 0.5 mean the signature genes are
+#' concentrated among the highest-expressed genes in that column, and scores
+#' below 0.5 mean the opposite. A score of 0.5 means no skew, and is also
+#' returned for a column where the skew cannot be estimated.
+#'
+#'
+#' Signature genes not found in `rownames(ranks)` trigger a warning and are
+#' dropped (see [validate_signature()]). An error is raised if none remain.
+#'
+#'
+#' @param ranks A numeric matrix of gene ranks produced by
+#'   [get_ranks_from_counts()]. Rows are genes, with unique row names as gene
+#'   IDs, and columns are samples, cells, or spatial locations. Must not
+#'   contain non-finite values.
+#'
+#'
+#' @param signature A character vector of gene IDs defining the signature.
+#'   IDs must match the row names of `ranks`.
+#'
+#'
+#' @param theta_bounds A numeric vector of length 2 giving the search range
+#'   for the skew parameter. Defaults to `c(-500, 500)`. See
+#'   [compute_sparoscore_per_cell()].
+#'
+#'
+#' @returns A numeric vector of SPAROscores, named by `colnames(ranks)`, with
+#'   one score per column.
+#'
+#'
+#' @seealso [get_ranks_from_counts()], [compute_sparoscore_per_cell()],
+#'   [validate_signature()]
+#'
+#'
+#' @examples
+#' set.seed(1)
+#' counts <- matrix(
+#'     rpois(200 * 3, lambda = 5),
+#'     nrow = 200,
+#'     dimnames = list(paste0("g", 1:200), paste0("cell", 1:3))
+#' )
+#' ranks <- get_ranks_from_counts(counts)
+#' compute_sparoscores(ranks, signature = c("g1", "g2", "g3"))
+#'
 #'
 #' @noRd
 #'
 #'
-#' @param ranks A matrix of gene ranks produced by
-#' get_ranks(). Rows correspond to genes and columns
-#' correspond to samples, cells, or spatial locations.
-#'
-#'
-#' @param rank_caps Numeric vector containing the rank cap for each column of
-#' ranks. Typically obtained from the rank_caps element returned by
-#' get_ranks().
-#'
-#'
-#' @param signatures Character vector containing the genes that define the
-#' signature of interest. Gene identifiers must match the row names of
-#' ranks.
-#'
-#'
-#' @param handle_missing_genes Character string specifying how signature genes
-#' absent from ranks should be handled:
-#' \itemize{
-#' \item "skip" (default): exclude missing genes from score
-#' calculation.
-#' \item "impute": assign missing genes the capped rank value and include
-#' them in the score calculation.
-#' }
-#'
-#'
-#' @return A named numeric vector of SPAROscores, with one score per column of
-#' the ranks matrix.
-#'
-#'
-#' @details
-#' The supplied signature is first validated against the genes present in
-#' ranks. Missing genes are reported and handled according to
-#' handle_missing_genes.
-#'
-#' For each column, gene ranks are extracted for the signature genes and passed
-#' to compute_sparoscore_per_cell(), which computes a normalized Spearman
-#' footrule distance score. Higher scores indicate that signature genes tend to
-#' occupy higher expression ranks relative to the column-specific rank cap.
-#'
-#'
-#' Example of how to use the function
-#' # Generate ranks and rank caps
-#' rank_results <- get_ranks(counts)
-#'
-#' # Compute scores for a gene signature
-#' sparoscores <- compute_sparoscores(
-#' ranks = rank_results$ranks,
-#' rank_caps = rank_results$rank_caps,
-#' signatures = c("CCR7", "IL7R", "LTB")
-#' )
-#'
-#' # Include missing signature genes by imputing capped ranks
-#' sparoscores <- compute_sparoscores(
-#' ranks = rank_results$ranks,
-#' rank_caps = rank_results$rank_caps,
-#' signatures = c("CCR7", "IL7R", "LTB"),
-#' handle_missing_genes = "impute"
-#' )
-#'
-#' @seealso
-#' \code{\link{get_ranks}},
-#' \code{\link{compute_sparoscore_per_cell}},
-#' \code{\link{validate_signature}}
-#'
-#'
-compute_sparoscores <- function(ranks,
-                                rank_caps,
-                                signatures,
-                                handle_missing_genes = "skip"){
+compute_sparoscores <- function(ranks, signature, theta_bounds = c(-500, 500)) {
 
-
-    #valide the ranks matrix
-    if (anyNA(ranks)) {
-        stop("SPAROscore says: ranks contain NA values")
+    # Validate the rank matrix
+    if (!is.matrix(ranks) || !is.numeric(ranks)) {
+        stop("SPAROscore says: ranks must be a numeric matrix.",
+             call. = FALSE)
     }
-    if (any(!is.finite(ranks))) {
-        stop("SPAROscore says: ranks must be finite numeric values")
+    if (is.null(rownames(ranks))) {
+        stop("SPAROscore says: ranks must have gene names/IDs as rownames.",
+             call. = FALSE)
+    }
+    if (anyDuplicated(rownames(ranks))) {
+        stop("SPAROscore says: rownames of ranks must be unique.",
+             call. = FALSE)
+    }
+    if (!all(is.finite(ranks))) {
+        stop("SPAROscore says: ranks must be finite (no NA, NaN or Inf).",
+             call. = FALSE)
     }
 
-    # Get all available genes names from the ranks
-    available_genes <- rownames(ranks)
+    # Warn about missing signature genes; error if none are present
+    signature_genes <- validate_signature(signature, rownames(ranks))
 
-    # validate the signatures
-    valid_gene_signature <- validate_signature(signatures, available_genes)
+    # Double storage avoids integer overflow in the rank sums
+    storage.mode(ranks) <- "double"
 
-    # subset the ranks for only the valid_genes from signatures and assign
-    # missing genes
-    if (handle_missing_genes == "skip") {
-        signature_rank_matrix <- ranks[valid_gene_signature$valid_genes, ,
-                                       drop = FALSE]
-        missing_genes <- character(0)
-    } else {
-        signature_rank_matrix <- ranks[valid_gene_signature$valid_genes, ,
-                                       drop = FALSE]
-        missing_genes <- valid_gene_signature$missing_genes
-    }
-
-
-    # get the rank cap values
-    if(length(rank_caps) == ncol(ranks)){
-        rank_caps <- rank_caps
-    }
-    else{
-        stop("SPAROscore says: Invalid number of rank caps provided")
-    }
-
-    #validate ranks caps' names
-    if (is.null(names(rank_caps)) || any(names(rank_caps) == "")) {
-        stop("SPAROscore says: rank_caps must be a named vector")
-    }
-    if (!all(colnames(ranks) %in% names(rank_caps))) {
-        stop("SPAROscore says: rank_caps names must match input data columns")
-    }
-
-    # Calculate sparoscores for each column
-    sparoscores <- stats::setNames(rep(0.0,
-                                ncol(signature_rank_matrix)),
-                            colnames(signature_rank_matrix))
-
-
+    # Score each column independently
     sparoscores <- vapply(
-        X = names(sparoscores),
-        FUN = function(cell) {
+        X = seq_len(ncol(ranks)),
+        FUN = function(i) {
             compute_sparoscore_per_cell(
-                signature_ranks_vector = signature_rank_matrix[, cell],
-                rank_cap = rank_caps[cell],
-                handle_missing_genes = handle_missing_genes,
-                missing_geneset = valid_gene_signature$missing_genes
+                rank_vector = ranks[, i],
+                signature = signature_genes,
+                theta_bounds = theta_bounds
             )
         },
         FUN.VALUE = numeric(1)
     )
+
+    # add cell ids to refer to their scores
+    names(sparoscores) <- colnames(ranks)
+
     return(sparoscores)
 }
 
@@ -687,174 +764,114 @@ compute_sparoscores <- function(ranks,
 
 #' Compute SPAROscores from a matrix-like object
 #'
-#' Compute SPAROscores for one or more gene signatures from a matrix-like
-#' object containing either expression values or pre-computed ranks.
-#'
-#' This function is implemented as an S4 generic and supports multiple
-#' matrix-like input classes, including dense matrices, sparse matrices,
-#' delayed matrices, and data frames.
-#'
-#' @noRd
-#'
-#'
-#' @param matrix_object A matrix-like object with genes in rows and samples,
-#' cells, or spatial locations in columns. The object should contain either
-#' expression values or pre-computed ranks, depending on the value of
-#' data_has_ranks.
-#'
-#'
-#' @param signatures Gene signature(s) to score.
-#'
-#' Supported inputs include:
-#' \itemize{
-#' \item A character vector representing a single gene signature.
-#' \item A named list of character vectors representing multiple gene
-#' signatures.
-#' \item A GeneSet object.
-#' \item A GeneSetCollection object.
-#' }
-#'
-#' Gene identifiers must match the row names of matrix_object.
-#'
-#'
-#' @param down_signatures Gene signature(s) to be considered for scoring
-#'  the down-regulation effect. Supported inputs are same as signatures.
-#'  If provided, names(down_signatures) must match names(signatures).
-#'  Defaults to NULL.
-#'
-#' When down_signatures is not NULL,
-#' Final Score <- Score(signatures) - Score(down_signatures)
-#'
-#'
-#' @param data_has_ranks Logical indicating whether matrix_object contains
-#' pre-computed ranks. If TRUE, SPAROscores are computed directly from the
-#' supplied ranks. If FALSE (default), ranks are first computed from the
-#' supplied expression values.
-#'
-#'
-#' @param count_caps Optional numeric vector of expression thresholds used to
-#' determine rank caps during rank calculation. Only used when
-#' data_has_ranks = FALSE. If NULL (default), values are computed using
-#' compute_geometric_average().
-#'
-#'
-#' @param rank_caps Optional numeric vector of rank cap values used during
-#' SPAROscore calculation. If NULL (default), rank caps returned by get_ranks()
-#' are used. When data_has_ranks = TRUE, this argument must be supplied.
-#'
-#'
-#' @param handle_ties Character string specifying how tied expression values
-#' are ranked. Passed to get_ranks(). Supported values are
-#' "min", "max", "average", and "random".
-#'
-#'
-#' @param handle_missing_genes Character string specifying how signature genes
-#' absent from the dataset should be handled:
-#' \itemize{
-#' \item "skip" (default): exclude missing genes from score calculation.
-#' \item "impute": include missing genes by assigning them the capped
-#' rank value.
-#' }
-#'
-#' @param prefix Character string to be appended before the headers of the
-#' returned scores. Defaults to "".
-#'
-#'
-#' @returns A numeric matrix of SPAROscores with one row per column of
-#' matrix_object.
-#'
-#' \itemize{
-#' \item For a single signature, the returned matrix contains one column
-#' named "SPAROscore".
-#' \item For multiple signatures, columns correspond to signatures and rows
-#' correspond to samples, cells, or spatial locations.
-#' }
+#' Computes SPAROscores for one or more gene signatures from a matrix-like
+#' object containing either expression counts or pre-computed ranks. When
+#' counts are supplied, ranks are first computed with [get_ranks()]. Scores
+#' are then computed with [get_scores()].
 #'
 #'
 #' @details
-#' When data_has_ranks = FALSE, feature ranks are computed using
-#' get_ranks() before SPAROscores are calculated. When
-#' data_has_ranks = TRUE, the supplied ranks are used directly.
+#' If `data_has_ranks = FALSE`, `matrix_object` is ranked with [get_ranks()]
+#' (ascending, ties at the minimum rank, lowest `n_merge` distinct ranks
+#' merged).
 #'
-#' SPAROscores are computed using get_scores().
 #'
-#' Example of how to use the function
-#' # Compute scores directly from expression data
-#' scores <- augment_sparoscores_matrix(
-#' matrix_object = counts,
-#' signatures = c("CCR7", "IL7R", "LTB")
+#' If `data_has_ranks = TRUE`, `matrix_object` must already contain ranks
+#' produced by [get_ranks()] and is used as given. In that case `n_merge`
+#' is ignored, because merging has already been applied.
+#'
+#'
+#' @param matrix_object A matrix-like object (matrix, sparse matrix, delayed
+#'   matrix, or data frame) with genes in rows, as unique row names, and
+#'   samples, cells, or spatial locations in columns. Contains counts, or
+#'   ranks if `data_has_ranks = TRUE`.
+#'
+#'
+#' @param signatures Gene signature(s) to score: a character vector, a named
+#'   list of character vectors, a `GSEABase::GeneSet`, or a
+#'   `GSEABase::GeneSetCollection`. Gene IDs must match the row names of
+#'   `matrix_object`.
+#'
+#'
+#' @param down_signatures Optional signature(s) whose scores are subtracted
+#'   from those of `signatures`. Must be the same type as `signatures`.
+#'   Signatures are paired one-to-one (by name when there are several), and
+#'   gene counts may differ. Defaults to `NULL`.
+#'
+#'
+#' @param data_has_ranks `TRUE` if `matrix_object` already contains ranks
+#'   from [get_ranks()]; `FALSE` (default) if it contains counts.
+#'
+#'
+#' @param n_merge A positive integer giving the number of lowest distinct
+#'   rank values, per column, to merge into the minimum rank. Used only when
+#'   `data_has_ranks = FALSE`. Defaults to 4.
+#'
+#'
+#' @param prefix A string prepended to the output column names. Defaults to
+#'   `""`.
+#'
+#'
+#' @param theta_bounds A numeric vector of length 2 giving the search range
+#'   for the skew parameter. See [compute_sparoscore_per_cell()].
+#'
+#'
+#' @returns A numeric matrix with one row per column of `matrix_object` and
+#'   one column per signature. A single character vector or `GeneSet` gives
+#'   one column.
+#'
+#'
+#' @seealso [get_ranks()], [get_scores()]
+#'
+#'
+#' @examples
+#' set.seed(1)
+#' counts <- matrix(
+#'     sample(0:10, 500, replace = TRUE),
+#'     nrow = 50,
+#'     dimnames = list(paste0("gene", 1:50), paste0("cell", 1:10))
 #' )
 #'
-#' # Compute scores from pre-computed ranks
-#' scores <- augment_sparoscores_matrix(
-#' matrix_object = ranks,
-#' signatures = c("CCR7", "IL7R", "LTB"),
-#' data_has_ranks = TRUE,
-#' rank_caps = rank_caps
-#' )
 #'
-#' @seealso
-#' \code{\link{get_ranks}},
-#' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' # Score directly from counts
+#' augment_sparoscores_matrix(counts, c("gene1", "gene3", "gene5"))
+#'
+#' # Score from pre-computed ranks
+#' ranks <- get_ranks(counts)
+#' augment_sparoscores_matrix(ranks, c("gene1", "gene3", "gene5"),
+#'                            data_has_ranks = TRUE)
+#'
+#' @noRd
 #'
 #'
 augment_sparoscores_matrix <- function(matrix_object,
                                        signatures,
                                        down_signatures = NULL,
                                        data_has_ranks = FALSE,
-                                       count_caps = NULL,
-                                       rank_caps = NULL,
-                                       handle_ties = "min",
-                                       handle_missing_genes = "skip",
-                                       prefix = ""){
-    if(!is.logical(data_has_ranks)){
-        stop("SPAROscore says: data_has_ranks should be a boolean")
+                                       n_merge = 4,
+                                       prefix = "",
+                                       theta_bounds = c(-500, 500)) {
+
+    if (!is.logical(data_has_ranks) ||
+        length(data_has_ranks) != 1 ||
+        is.na(data_has_ranks)) {
+        stop("SPAROscore says: data_has_ranks must be TRUE or FALSE.",
+             call. = FALSE)
     }
 
-    # if ranks are provided, directly calculate scores
-    if(data_has_ranks){
-        if(is.null(rank_caps)){
-            stop("SPAROscore says: rank_caps needed when data_has_ranks = TRUE")
-        }
-
-        sparoscores <- get_scores(ranks = matrix_object,
-                                  rank_caps = rank_caps,
-                                  signatures = signatures,
-                                  down_signatures = down_signatures,
-                                  handle_missing_genes = handle_missing_genes,
-                                  prefix = prefix)
+    if (data_has_ranks){
+        # the user gives ranks, they are used directly to make models
+        ranks <- as.matrix(matrix_object)
     }
-    # if counts are provides, calculate ranks, rank_caps and then score
     else{
-        # if user provides count_caps, then use it, if not, calculate default
-        if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(matrix_object)
-        }
-        else{
-            count_caps <- count_caps
-        }
-
-        # compute ranks and rank_caps
-        ranks_output <- get_ranks(counts = matrix_object,
-                                      count_caps = count_caps,
-                                      handle_ties = handle_ties)
-
-        #if user gives rank_caps, use them. If not, use default
-        if(is.null(rank_caps)){
-            rank_caps <- ranks_output$rank_caps
-        }
-        else{
-            count_caps <- count_caps
-        }
-
-        sparoscores <- get_scores(ranks = ranks_output$ranks,
-                                  rank_caps = rank_caps,
-                                  signatures = signatures,
-                                  down_signatures = down_signatures,
-                                  handle_missing_genes = handle_missing_genes,
-                                  prefix = prefix)
+        ranks <- get_ranks(counts = matrix_object, n_merge = n_merge)
     }
+
+    sparoscores <- get_scores(ranks = ranks,
+                              signatures = signatures,
+                              down_signatures = down_signatures,
+                              prefix = prefix,
+                              theta_bounds = theta_bounds)
 
     return(sparoscores)
 }
@@ -864,38 +881,42 @@ augment_sparoscores_matrix <- function(matrix_object,
 
 #' Add SPAROscores to a Seurat object
 #'
-#' Computes SPAROscores for one or more gene signature and stores the resulting
-#' scores in the metadata of a Seurat object.
-#' Ranks can either be calculated from
-#' an expression layer or retrieved from previously stored ranks.
+#' Computes SPAROscores for one or more gene signatures and stores them in
+#' the metadata of a Seurat object. Ranks are either computed from a counts
+#' layer with [get_ranks()] or read from a previously stored layer. Scores
+#' are computed with [get_scores()].
 #'
-#' @noRd
+#'
+#' @details
+#' If `data_has_ranks = FALSE`, counts are retrieved from `assay` and `layer`,
+#' ranked with [get_ranks()], and the ranks are stored in a new layer named
+#' `"ranks"` of the same assay. An existing `"ranks"` layer is replaced, with
+#' a warning.
+#'
+#' If `data_has_ranks = TRUE`, ranks produced by [get_ranks()] are read from
+#' `assay` and `layer` and used as given. `n_merge` is ignored in this case,
+#' because merging has already been applied.
+#'
+#' Scores are added with [SeuratObject::AddMetaData()], and are accessible
+#' with `seurat_object[[]]`. Existing metadata columns with the same names
+#' are overwritten, with a warning. Use `prefix` to avoid this.
+#'
+#' This function assumes a Seurat v5 assay, where data are stored in layers.
 #'
 #'
 #' @param seurat_object A Seurat object containing expression/rank data.
 #'
 #'
-#' @param signatures Gene signature(s) to score.
+#' @param signatures Gene signature(s) to score: can be a character vector,
+#'   or a named list of character vectors, or a `GSEABase::GeneSet`, or a
+#'   `GSEABase::GeneSetCollection`.
+#'   Gene IDs must match the feature names of the assay.
 #'
-#' Supported inputs include:
-#' \itemize{
-#' \item A character vector representing a single gene signature.
-#' \item A named list of character vectors representing multiple gene
-#' signatures.
-#' \item A GeneSet object.
-#' \item A GeneSetCollection object.
-#' }
 #'
-#'#' Gene identifiers must use the same naming convention as the row names of
-#' ranks.
-#'
-#' @param down_signatures Gene signature(s) to be considered for scoring
-#'  the down-regulation effect. Supported inputs are same as signatures.
-#'  If provided, names(down_signatures) must match names(signatures).
-#'  Defaults to NULL.
-#'
-#' When down_signatures is not NULL,
-#' Final Score <- Score(signatures) - Score(down_signatures)
+#' @param down_signatures Optional signature(s) whose scores are subtracted
+#'   from those of `signatures`. Must be the same type as `signatures`.
+#'   Signatures are paired one-to-one (by name when there are several).
+#'   Defaults to `NULL`.
 #'
 #'
 #' @param data_has_ranks Logical indicating whether previously
@@ -918,34 +939,20 @@ augment_sparoscores_matrix <- function(matrix_object,
 #' Defaults to "counts"
 #'
 #'
-#' @param count_caps Optional numeric vector of expression values used to
-#' derive rank caps during rank calculation. If NULL, geometric mean
-#' expression values are computed using compute_geometric_average().
+#' @param n_merge A positive integer giving the number of lowest distinct
+#'   rank values, per cell, to merge into the minimum rank. Used only when
+#'   `data_has_ranks = FALSE`. Defaults to 4.
 #'
 #'
-#' @param rank_caps Optional numeric vector of rank cap values used during
-#' SPAROscore calculation. If NULL, rank caps returned by
-#' get_ranks() are used.
+#' @param prefix A string prepended to the names of the metadata columns
+#'   holding the scores. Defaults to `""`.
 #'
 #'
-#' @param handle_ties Character string specifying how tied expression values
-#' are ranked. Passed to get_ranks(). Supported values are
-#' "min", "max", "average", and "random".
+#' @param theta_bounds A numeric vector of length 2 giving the search range
+#'   for the skew parameter. See [compute_sparoscore_per_cell()].
 #'
 #'
-#' @param handle_missing_genes Character string specifying how signature genes
-#' absent from the dataset should be handled:
-#' \itemize{
-#' \item "skip" (default): exclude missing genes from score calculation.
-#' \item "impute": include missing genes by assigning them the capped
-#' rank value.
-#' }
-#'
-#' @param prefix Character string to be appended before the headers of the
-#' columns in the metada with the returned scores and rank_caps. Defaults to "".
-#'
-#'
-#' @return A Seurat object with:
+#' @returns A Seurat object with:
 #' \itemize{
 #' \item One or more metadata columns containing SPAROscores for the supplied
 #' signature(s).
@@ -955,45 +962,26 @@ augment_sparoscores_matrix <- function(matrix_object,
 #' calculated from expression data.
 #' }
 #'
-#' @details
-#' When data_has_ranks = FALSE, the function:
-#' \enumerate{
-#' \item Retrieves expression data from the specified assay and layer.
-#' \item Computes feature ranks using get_ranks().
-#' \item Calculates SPAROscores using get_scores().
-#' \item Stores the computed ranks in a new assay layer named "ranks".
-#' }
+#' @seealso [get_ranks()], [get_scores()]
 #'
-#' When data_has_ranks = TRUE, the function:
-#' \enumerate{
-#' \item Retrieves pre-computed ranks from the specified assay and layer.
-#' \item Uses the supplied rank_caps or retrieves them from the
-#' "rank_caps" metadata column.
-#' \item Calculates SPAROscores using get_scores().
-#' }
-#'
-#' Computed scores and rank caps are appended to the Seurat object's metadata
-#' and can be accessed with seurat_object[[]].
-#'
-#' Example of how to use the function
-#' # Compute SPAROscores from RNA counts
+#' @examples
+#' \dontrun{
+#' # Scores from counts
 #' seurat_object <- augment_sparoscores_seurat(
-#' seurat_object = seurat_object,
-#' signatures = c("CCR7", "IL7R", "LTB")
+#'     seurat_object,
+#'     signatures = c("CCR7", "IL7R", "LTB")
 #' )
 #'
-#' # Compute scores using pre-computed ranks stored in a ranks layer
+#' # Scores from the stored ranks layer
 #' seurat_object <- augment_sparoscores_seurat(
-#' seurat_object = seurat_object,
-#' signatures = c("CCR7", "IL7R", "LTB"),
-#' data_has_ranks = TRUE,
-#' layer = "ranks"
+#'     seurat_object,
+#'     signatures = c("CCR7", "IL7R", "LTB"),
+#'     data_has_ranks = TRUE,
+#'     layer = "ranks"
 #' )
+#' }
 #'
-#' @seealso
-#' \code{\link{get_ranks}},
-#' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' @noRd
 #'
 #'
 augment_sparoscores_seurat <- function(seurat_object,
@@ -1002,106 +990,73 @@ augment_sparoscores_seurat <- function(seurat_object,
                                        data_has_ranks = FALSE,
                                        assay = "RNA",
                                        layer = "counts",
-                                       count_caps = NULL,
-                                       rank_caps = NULL,
-                                       handle_ties = "min",
-                                       handle_missing_genes = "skip",
-                                       prefix = ""){
+                                       n_merge = 4,
+                                       prefix = "",
+                                       theta_bounds = c(-500, 500)) {
 
-
-    if(!is.logical(data_has_ranks)){
-        stop("SPAROscore says: data_has_ranks should be a boolean")
+    if (!is.logical(data_has_ranks) ||
+        length(data_has_ranks) != 1 ||
+        is.na(data_has_ranks)){
+        stop("SPAROscore says: data_has_ranks must be TRUE or FALSE.",
+             call. = FALSE)
     }
 
-    if(!(assay %in% Seurat::Assays(seurat_object))){
-        stop("SPAROscore says: assay passed is not in the seurat_object")
+    if (!is.character(assay) ||
+        length(assay) != 1 ||
+        !(assay %in% SeuratObject::Assays(seurat_object))){
+        stop("SPAROscore says: assay is not in the seurat_object.",
+             call. = FALSE)
     }
 
-    if(!(layer %in% seurat_object[[assay]][])){
-        stop("SPAROscore says: layer passed is not in the seurat_object")
+    if (!is.character(layer) ||
+        length(layer) != 1 ||
+        !(layer %in% SeuratObject::Layers(seurat_object, assay = assay))){
+        stop("SPAROscore says: layer is not in the assay of the seurat_object.",
+             call. = FALSE)
     }
 
-    # if user ask to use pre-calculated ranks
-    if(data_has_ranks){
-        # extract precalculated ranks and rank_caps
-        ranks <- Seurat::GetAssayData(seurat_object,
-                                   assay = assay,
-                                   layer = layer)
+    # Retrieve the data from the user-given assay and layer
+    assay_data <- SeuratObject::GetAssayData(seurat_object,
+                                             assay = assay,
+                                             layer = layer)
 
-        # set rank_caps to pre-calculated values unless provided by the user
-        if(is.null(rank_caps)){
-            rank_caps <- as.numeric(unlist(seurat_object[["rank_caps"]]))
-            names(rank_caps) <- rownames(seurat_object[[]])
-        }
-        else{
-            rank_caps <- rank_caps
-        }
-
-
-        sparoscores <- get_scores(ranks =  ranks,
-                                rank_caps = rank_caps,
-                                signatures =  signatures,
-                                down_signatures = down_signatures,
-                                handle_missing_genes = handle_missing_genes,
-                                prefix = prefix)
+    if (data_has_ranks){
+        # if user says, assay_data is ranks, proceed directly
+        ranks <- as.matrix(assay_data)
     }
     else{
-        #extract count matrix from data
-        counts <- Seurat::GetAssayData(seurat_object,
-                                        assay = assay,
-                                        layer = layer)
-
-        # set count caps to geometric averages unless provided by the user
-        if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(counts)
-        }
-        else{
-            count_caps <- count_caps
-        }
-
-
-        # get outputs for ranking function
-        get_ranks_output <- get_ranks(counts = counts,
-                                      count_caps = count_caps,
-                                      handle_ties = handle_ties)
-
-        # set ranks for future input
-        ranks <- get_ranks_output$ranks
-
-
-        # set rank_caps to geometric averages unless provided by the user
-        if(is.null(rank_caps)){
-            rank_caps <- get_ranks_output$rank_caps
-        }
-        else{
-            rank_caps <- rank_caps
-        }
-
-
-        sparoscores <- get_scores(ranks =  ranks,
-                                rank_caps = rank_caps,
-                                signatures =  signatures,
-                                down_signatures = down_signatures,
-                                handle_missing_genes = handle_missing_genes,
-                                prefix = prefix)
-
-        # store the ranks in new layer named ranks
-        seurat_object <- Seurat::SetAssayData(object = seurat_object,
-                                              assay = assay,
-                                              layer = "ranks",
-                                              new.data = ranks)
+        ranks <- get_ranks(counts = assay_data, n_merge = n_merge)
     }
 
+    sparoscores <- get_scores(ranks = ranks,
+                              signatures = signatures,
+                              down_signatures = down_signatures,
+                              prefix = prefix,
+                              theta_bounds = theta_bounds)
 
+    # Store newly computed ranks in a layer named "ranks" in the assay
+    if (!data_has_ranks) {
+        if ("ranks" %in% SeuratObject::Layers(seurat_object, assay = assay)) {
+            warning("SPAROscore says: the existing 'ranks' layer in assay '",
+                    assay, "' was replaced.", call. = FALSE)
+        }
 
-    # append the rank_caps and sparoscores to metadata
-    sparoscores_df <- data.frame(rank_caps)
-    colnames(sparoscores_df) <- "rank_caps"
+        seurat_object <- SeuratObject::SetAssayData(object = seurat_object,
+                                                    assay = assay,
+                                                    layer = "ranks",
+                                                    new.data = ranks)
+    }
 
-    sparoscores_df <- cbind(sparoscores_df, sparoscores)
+    # Warn before overwriting existing metadata columns
+    overwritten <- intersect(colnames(sparoscores), colnames(seurat_object[[]]))
+    if (length(overwritten) > 0) {
+        warning("SPAROscore says: existing metadata column(s) overwritten: ",
+                paste(overwritten, collapse = ", "), call. = FALSE)
+    }
 
-    seurat_object <- Seurat::AddMetaData(object = seurat_object,
-                                         metadata = sparoscores_df)
+    # Scores are rowed by cell name, so AddMetaData() matches them to cells
+    seurat_object <- SeuratObject::AddMetaData(object = seurat_object,
+                                        metadata = as.data.frame(sparoscores))
 
     return(seurat_object)
 }
@@ -1109,124 +1064,93 @@ augment_sparoscores_seurat <- function(seurat_object,
 
 #' Add SPAROscores to a SummarizedExperiment-derived object
 #'
-#' Compute SPAROscores for a gene signature and store the resulting scores in
+#' Computes SPAROscores for one or more gene signatures and stores them in
 #' the colData of a SummarizedExperiment, SingleCellExperiment,
-#' SpatialExperiment, or RangedSummarizedExperiment object.
+#' SpatialExperiment, or RangedSummarizedExperiment. Ranks are either
+#' computed from a counts assay with [get_ranks()] or read from a
+#' previously stored assay. Scores are computed with [get_scores()].
 #'
-#' Depending on data_has_ranks, the function either computes feature ranks
-#' from an expression assay or uses pre-computed ranks stored in an assay.
-#' Rank caps are calculated automatically when not supplied.
+#' @details
+#' If `data_has_ranks = FALSE`, counts are retrieved from `assay`, ranked
+#' with [get_ranks()], and the ranks are stored in a new assay named
+#' `"ranks"`. An existing `"ranks"` assay is replaced, with a warning.
 #'
-#' @noRd
+#' If `data_has_ranks = TRUE`, ranks produced by [get_ranks()] are read from
+#' `assay` and used as given. `n_merge` is ignored in this case, because
+#' merging has already been applied.
 #'
+#' Scores are added to `colData()`, one column per signature. Existing
+#' columns with the same names are overwritten, with a warning. Use `prefix`
+#' to avoid this. Row names of the object (gene IDs) must be unique.
 #'
-#' @param sce_object A SummarizedExperiment-derived object containing
-#' expression data or pre-computed ranks.
-#'
-#' @param signatures Gene signature(s) to score.
-#'
-#' Supported inputs include:
-#' \itemize{
-#' \item A character vector representing a single gene signature.
-#' \item A named list of character vectors representing multiple gene
-#' signatures.
-#' \item A GeneSet object.
-#' \item A GeneSetCollection object.
-#' }
-#'
-#' Gene identifiers must use the same naming convention as the row names of
-#' ranks.
-#'
-#' @param down_signatures Gene signature(s) to be considered for scoring
-#'  the down-regulation effect. Supported inputs are same as signatures.
-#'  If provided, names(down_signatures) must match names(signatures).
-#'  Defaults to NULL.
-#'
-#' When down_signatures is not NULL,
-#' Final Score <- Score(signatures) - Score(down_signatures)
+#' @param sce_object A SummarizedExperiment-derived object containing counts
+#'   or ranks, with row names (gene IDs) and column names.
 #'
 #'
-#' @param data_has_ranks Logical indicating whether the specified assay already
-#' contains feature ranks. If TRUE, ranks are read directly from the assay.
-#' If FALSE (default), ranks are computed from expression data.
-#'
-#' @param assay Name of the assay containing the data to use. When
-#' data_has_ranks = FALSE, this assay should contain expression counts.
-#' When data_has_ranks = TRUE, it should contain pre-computed ranks.
-#' Defaults to "counts".
-#'
-#' @param count_caps Optional numeric vector of expression thresholds used to
-#' determine rank caps during rank calculation. If NULL, values are computed
-#' using compute_geometric_average().
-#'
-#' @param rank_caps Optional numeric vector of rank cap values used during
-#' SPAROscore calculation. If NULL, rank caps are obtained from
-#' get_ranks() or retrieved from the "rank_caps" column of colData
-#' when data_has_ranks = TRUE.
-#'
-#' @param handle_ties Method used to rank tied expression values. Passed to
-#' get_ranks(). Supported values are "min", "max", "average",
-#' and "random".
-#'
-#' @param handle_missing_genes Strategy for handling signature genes that are
-#' absent from the dataset:
-#' \itemize{
-#' \item "skip" (default): exclude missing genes from score calculation.
-#' \item "impute": assign missing genes the capped rank value and include
-#' them in score calculation.
-#' }
-#'
-#' @param prefix Character string to be appended before the headers of the
-#' columns in colData with returned scores. Defaults to "".
+#' @param signatures Gene signature(s) to score: can be a character vector,
+#'   or a named list of character vectors, or a `GSEABase::GeneSet`, or a
+#'   `GSEABase::GeneSetCollection`.
+#'   Gene IDs must match the feature names of the assay.
 #'
 #'
-#' @return The input object with:
+#' @param down_signatures Optional signature(s) whose scores are subtracted
+#'   from those of `signatures`. Must be the same type as `signatures`.
+#'   Signatures are paired one-to-one (by name when there are several), and
+#'   gene counts may differ. Defaults to `NULL`.
+#'
+#'
+#' @param data_has_ranks Logical indicating whether previously
+#' calculated ranks are stored in the assay/layer.
+#' If TRUE, ranks are read directly from the assay layer.
+#' If FALSE (default), ranks are computed from counts data in the assay layer.
+#'
+#'
+#' @param assay A single string, the name of the assay to use. It should holds
+#'   counts when `data_has_ranks = FALSE` and ranks when `TRUE`. Defaults to
+#'   `"counts"`.
+#'
+#'
+#' @param n_merge A positive integer giving the number of lowest distinct
+#'   rank values, per cell, to merge into the minimum rank. Used only when
+#'   `data_has_ranks = FALSE`. Defaults to 4.
+#'
+#'
+#' @param prefix A string prepended to the names of the colData columns
+#'   holding the scores. Defaults to `""`.
+#'
+#'
+#' @param theta_bounds A numeric vector of length 2 giving the search range
+#'   for the skew parameter. See [compute_sparoscore_per_cell()].
+#'
+#'
+#' @returns The input object with:
 #' \itemize{
 #' \item One or more SPAROscore columns added to colData().
 #' \item A "rank_caps" column added to colData().
 #' \item A "ranks" assay added when ranks are computed from expression data.
 #' }
 #'
-#' @details
-#' When data_has_ranks = FALSE, the function:
-#' \enumerate{
-#' \item Retrieves expression values from the specified assay.
-#' \item Computes feature ranks using get_ranks().
-#' \item Calculates SPAROscores using get_scores().
-#' \item Stores the computed ranks in a new assay named "ranks".
-#' }
+#' @seealso [get_ranks()], [get_scores()]
 #'
-#' When data_has_ranks = TRUE, the function:
-#' \enumerate{
-#' \item Retrieves pre-computed ranks from the specified assay.
-#' \item Uses the supplied rank_caps or retrieves them from the
-#' "rank_caps" column of colData().
-#' \item Calculates SPAROscores using get_scores().
-#' }
+#' @examples
 #'
-#' Computed scores and rank caps are appended to colData() and can be
-#' accessed using SummarizedExperiment::colData().
 #'
-#' Example of how to use the function
+#' \dontrun{
 #' library(SingleCellExperiment)
 #'
-#' sce <- augment_sparoscores_sce(
-#' sce_object = sce,
-#' signatures = c("CCR7", "IL7R", "LTB")
-#' )
+#' # Scores from counts
+#' sce <- augment_sparoscores_sce(sce, signatures = c("CCR7", "IL7R", "LTB"))
 #'
-#' # Reuse previously computed ranks
+#' # Scores from the stored ranks assay
 #' sce <- augment_sparoscores_sce(
-#' sce_object = sce,
-#' signatures = c("CCR7", "IL7R", "LTB"),
-#' data_has_ranks = TRUE,
-#' assay = "ranks"
+#'     sce,
+#'     signatures = c("CCR7", "IL7R", "LTB"),
+#'     data_has_ranks = TRUE,
+#'     assay = "ranks"
 #' )
+#' }
 #'
-#' @seealso
-#' \code{\link{get_ranks}},
-#' \code{\link{get_scores}},
-#' \code{\link{compute_geometric_average}}
+#' @noRd
 #'
 #'
 augment_sparoscores_sce <- function(sce_object,
@@ -1234,103 +1158,67 @@ augment_sparoscores_sce <- function(sce_object,
                                     down_signatures = NULL,
                                     data_has_ranks = FALSE,
                                     assay = "counts",
-                                    count_caps = NULL,
-                                    rank_caps = NULL,
-                                    handle_ties = "min",
-                                    handle_missing_genes = "skip",
-                                    prefix = ""){
+                                    n_merge = 4,
+                                    prefix = "",
+                                    theta_bounds = c(-500, 500)) {
 
-
-    if(!is.logical(data_has_ranks)){
-        stop("SPAROscore says: data_has_ranks should be a boolean")
+    if (!is.logical(data_has_ranks) ||
+        length(data_has_ranks) != 1 ||
+        is.na(data_has_ranks)){
+        stop("SPAROscore says: data_has_ranks must be TRUE or FALSE.",
+             call. = FALSE)
     }
 
-    if(!(assay %in% SummarizedExperiment::assayNames(sce_object))){
-        stop("SPAROscore says: assay passed is not in the data")
+    if (!is.character(assay) ||
+        length(assay) != 1 ||
+        !(assay %in% SummarizedExperiment::assayNames(sce_object))){
+        stop("SPAROscore says: assay is not in the object.", call. = FALSE)
     }
 
-    # if user ask to use pre-calculated ranks
-    if(data_has_ranks){
-        # extract precalculated ranks and rank_caps
-        ranks <- SummarizedExperiment::assay(sce_object, assay)
 
-        # set rank_caps to pre-calculated values unless provided by the user
-        if(is.null(rank_caps)){
-            rank_caps <- as.numeric(
-                                    unlist(
-                                        SummarizedExperiment::colData(
-                                            sce_object)[["rank_caps"]]))
+    # Retrieve the data from the chosen assay
+    assay_data <- SummarizedExperiment::assay(sce_object, assay)
 
-            names(rank_caps) <- rownames(
-                SummarizedExperiment::colData(sce_object))
-        }
-        else{
-            rank_caps <- rank_caps
-        }
-
-
-        sparoscores <- get_scores(ranks =  ranks,
-                                  rank_caps = rank_caps,
-                                  signatures =  signatures,
-                                  down_signatures = down_signatures,
-                                  handle_missing_genes = handle_missing_genes,
-                                  prefix = prefix)
+    if (data_has_ranks) {
+        # if user privided ranks, proceed directly
+        ranks <- as.matrix(assay_data)
+    } else {
+        ranks <- get_ranks(counts = assay_data, n_merge = n_merge)
     }
-    else{
-        #extract count matrix from data
-        counts <- SummarizedExperiment::assay(sce_object, assay)
 
-        # set count caps to geometric averages unless provided by the user
-        if(is.null(count_caps)){
-            count_caps <- compute_geometric_average(counts)
+    sparoscores <- get_scores(ranks = ranks,
+                              signatures = signatures,
+                              down_signatures = down_signatures,
+                              prefix = prefix,
+                              theta_bounds = theta_bounds)
+
+    # Store newly computed ranks in an assay named "ranks"
+    if (!data_has_ranks) {
+        if ("ranks" %in% SummarizedExperiment::assayNames(sce_object)) {
+            warning("SPAROscore says: the existing 'ranks' assay was ",
+                    "replaced.", call. = FALSE)
         }
-        else{
-            count_caps <- count_caps
-        }
-
-
-        # get outputs for ranking function
-        get_ranks_output <- get_ranks(counts = counts,
-                                      count_caps = count_caps,
-                                      handle_ties = handle_ties)
-
-        # set ranks for future input
-        ranks <- get_ranks_output$ranks
-
-
-        # set rank_caps to geometric averages unless provided by the user
-        if(is.null(rank_caps)){
-            rank_caps <- get_ranks_output$rank_caps
-        }
-        else{
-            rank_caps <- rank_caps
-        }
-
-
-        sparoscores <- get_scores(ranks =  ranks,
-                                  rank_caps = rank_caps,
-                                  signatures =  signatures,
-                                  down_signatures = down_signatures,
-                                  handle_missing_genes = handle_missing_genes,
-                                  prefix = prefix)
-
-        # store the ranks in new assay named ranks
         SummarizedExperiment::assay(sce_object, "ranks") <- ranks
     }
 
-
-
-    # append the rank_caps and sparoscores to metadata
-    sparoscores_df <- data.frame(rank_caps)
-    colnames(sparoscores_df) <- "rank_caps"
-
-    sparoscores_df <- cbind(sparoscores_df, sparoscores)
-
-    SummarizedExperiment::colData(sce_object) <- cbind(
-        SummarizedExperiment::colData(sce_object), sparoscores_df
+    # Warn before overwriting existing colData columns
+    overwritten <- intersect(
+        colnames(sparoscores),
+        colnames(SummarizedExperiment::colData(sce_object))
     )
+
+    if (length(overwritten) > 0){
+        warning("SPAROscore says: existing colData column(s) overwritten: ",
+                paste(overwritten, collapse = ", "), call. = FALSE)
+    }
+
+
+    # add the scores to the sce_object, one signature at a time
+    for (score_name in colnames(sparoscores)) {
+        SummarizedExperiment::colData(sce_object)[[score_name]] <-
+            unname(sparoscores[, score_name])
+    }
 
     return(sce_object)
 }
-
 
