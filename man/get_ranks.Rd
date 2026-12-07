@@ -6,127 +6,67 @@
 \alias{get_ranks,sparseMatrix-method}
 \alias{get_ranks,DelayedMatrix-method}
 \alias{get_ranks,data.frame-method}
-\title{Compute gene ranks and rank caps for SPAROscore}
+\title{Compute gene ranks for SPAROscore}
 \usage{
-get_ranks(
-  counts,
-  count_caps = compute_geometric_average(counts),
-  handle_ties = "min"
-)
+get_ranks(counts, n_merge = 4)
 
-\S4method{get_ranks}{matrix}(
-  counts,
-  count_caps = compute_geometric_average(counts),
-  handle_ties = "min"
-)
+\S4method{get_ranks}{matrix}(counts, n_merge = 4)
 
-\S4method{get_ranks}{sparseMatrix}(
-  counts,
-  count_caps = compute_geometric_average(counts),
-  handle_ties = "min"
-)
+\S4method{get_ranks}{sparseMatrix}(counts, n_merge = 4)
 
-\S4method{get_ranks}{DelayedMatrix}(
-  counts,
-  count_caps = compute_geometric_average(counts),
-  handle_ties = "min"
-)
+\S4method{get_ranks}{DelayedMatrix}(counts, n_merge = 4)
 
-\S4method{get_ranks}{data.frame}(
-  counts,
-  count_caps = compute_geometric_average(counts),
-  handle_ties = "min"
-)
+\S4method{get_ranks}{data.frame}(counts, n_merge = 4)
 }
 \arguments{
-\item{counts}{A matrix-like object containing gene expression counts,
-with genes in rows and samples, cells, or spatial locations in columns.
+\item{counts}{A matrix-like object of expression counts with genes in rows
+and samples, cells, or spatial locations in columns. Supported classes
+are `matrix`, `Matrix::sparseMatrix`, `DelayedArray::DelayedMatrix`, and
+`data.frame`.}
 
-Supported input classes include:
-\itemize{
-\item matrix
-\item Matrix::sparseMatrix
-\item DelayedArray::DelayedMatrix
-\item data.frame
-}}
-
-\item{count_caps}{Optional numeric vector containing count cap values for
-each column. These values are used to determine the corresponding rank
-caps. If NULL, column-wise geometric mean expression values are used.}
-
-\item{handle_ties}{Character string specifying how tied expression values
-should be ranked. Passed directly to
-MatrixGenerics::colRanks(ties.method = ...).
-
-Supported values are:
-\describe{
-\item{"min"}{Assign the minimum rank to tied values (default).}
-\item{"max"}{Assign the maximum rank to tied values.}
-\item{"average"}{Assign the average rank to tied values.}
-\item{"random"}{Break ties at random.}
-}}
+\item{n_merge}{A positive integer giving the number of lowest distinct
+rank values, per column, to merge into the minimum rank. Defaults to 4.}
 }
 \value{
-A named list with two elements:
-\describe{
-\item{ranks}{
-Matrix of gene ranks with the same dimensions as counts.
-Ranks are integer-valued unless handle_ties = "average".
-}
-
-\item{rank_caps}{
-Numeric vector containing the rank cap associated with each column.
-}
-}
+An integer matrix of gene ranks with the same dimensions and
+  dimnames as `counts`.
 }
 \description{
-Generates gene rank matrices and rank caps required for SPAROscore
-calculations.
+Computes column-wise gene ranks from expression counts for each sample,
+cell, or spatial location, and merges the lowest-ranked genes in each
+column into a single tied rank. The result can be passed to
+[get_scores()].
 }
 \details{
-get_ranks() computes column-wise gene ranks from expression count
-data and derives a rank cap for each sample, cell, or spatial location.
-The resulting rank matrix and rank caps can be supplied directly to
-\code{\link{get_scores}}.
+Ranks are computed with [MatrixGenerics::colRanks()] in ascending order, so
+the least-expressed gene in a column receives rank 1 and the
+most-expressed gene receives the highest rank. Tied values receive the
+minimum rank (`ties.method = "min"`), so all zero-count genes in a column
+share rank 1.
 
-Internally, ranks are computed using
-MatrixGenerics::colRanks(). Gene expression values are ranked in
-descending order, such that the most highly expressed gene in a column
-receives rank 1.
+The `n_merge` lowest distinct rank values in each column are then merged
+into that column's minimum rank, applying a
+common censoring to low-expressed genes.
 
-This function is implemented as an S4 generic and supports multiple input
-formats for counts including base matrices, sparse matrices,
-delayed matrices, and data frames.
-
-
-A count cap value is appended to each column before ranking and its resulting
-rank is extracted as the column-specific rank cap. By default, count caps
-are derived from the geometric mean expression value of each column.
-
-The returned ranks matrix and rank_caps vector are intended for use
-with \code{\link{get_scores}}.
+`get_ranks()` is an S4 generic with methods for base matrices, sparse
+matrices, delayed matrices, and data frames. Input must have gene IDs as
+row names and sample or cell IDs as column names. Data frames must contain
+only numeric columns.
 }
 \examples{
-
+set.seed(1)
 counts <- matrix(
-sample(0:10, 500, replace = TRUE),
-nrow = 50,
-dimnames = list(
-    paste0("gene", 1:50),
-    paste0("cell", 1:10)
-)
+    sample(0:10, 500, replace = TRUE),
+    nrow = 50,
+    dimnames = list(paste0("gene", 1:50), paste0("cell", 1:10))
 )
 
-# Compute ranks
-rank_results <- get_ranks(counts)
+ranks <- get_ranks(counts)
 
-# Extract outputs
-ranks <- rank_results$ranks
-rank_caps <- rank_results$rank_caps
+# Merge only the two lowest distinct ranks in each cell
+ranks_merged <- get_ranks(counts, n_merge = 2)
 
-# Use custom tie handling
-rank_results <- get_ranks(
-counts,
-handle_ties = "average"
-)
+}
+\seealso{
+[get_scores()]
 }
