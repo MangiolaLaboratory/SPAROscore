@@ -8,15 +8,15 @@
 \alias{get_ranks,data.frame-method}
 \title{Compute gene ranks for SPAROscore}
 \usage{
-get_ranks(counts, n_merge = 4)
+get_ranks(counts, collapse_ranks = 4)
 
-\S4method{get_ranks}{matrix}(counts, n_merge = 4)
+\S4method{get_ranks}{matrix}(counts, collapse_ranks = 4)
 
-\S4method{get_ranks}{sparseMatrix}(counts, n_merge = 4)
+\S4method{get_ranks}{sparseMatrix}(counts, collapse_ranks = 4)
 
-\S4method{get_ranks}{DelayedMatrix}(counts, n_merge = 4)
+\S4method{get_ranks}{DelayedMatrix}(counts, collapse_ranks = 4)
 
-\S4method{get_ranks}{data.frame}(counts, n_merge = 4)
+\S4method{get_ranks}{data.frame}(counts, collapse_ranks = 4)
 }
 \arguments{
 \item{counts}{A matrix-like object of expression counts with genes in rows
@@ -24,7 +24,7 @@ and samples, cells, or spatial locations in columns. Supported classes
 are `matrix`, `Matrix::sparseMatrix`, `DelayedArray::DelayedMatrix`, and
 `data.frame`.}
 
-\item{n_merge}{A positive integer giving the number of lowest distinct
+\item{collapse_ranks}{A positive integer giving the number of lowest distinct
 rank values, per column, to merge into the minimum rank. Defaults to 4.}
 }
 \value{
@@ -44,7 +44,7 @@ most-expressed gene receives the highest rank. Tied values receive the
 minimum rank (`ties.method = "min"`), so all zero-count genes in a column
 share rank 1.
 
-The `n_merge` lowest distinct rank values in each column are then merged
+The `collapse_ranks` lowest distinct rank values in each column are then merged
 into that column's minimum rank, applying a
 common censoring to low-expressed genes.
 
@@ -64,7 +64,7 @@ counts <- matrix(
 ranks <- get_ranks(counts)
 
 # Merge only the two lowest distinct ranks in each cell
-ranks_merged <- get_ranks(counts, n_merge = 2)
+ranks_merged <- get_ranks(counts, collapse_ranks = 2)
 
 }
 \seealso{
