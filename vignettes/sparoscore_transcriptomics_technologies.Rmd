@@ -51,8 +51,8 @@ conventional differential expression and clustering analyses.
 
 SPAROscore is a rank-based gene signature scoring method designed to provide 
 robust signature scores across a wide range of transcriptomics technologies. 
-By ranking genes within each column and comparing the observed ordering of 
-signature genes against the background gene expression profile, 
+By ranking genes within each column and modeling the skew in the signature ranks
+relative to the gene expression profile of the whole sample/cell/spatial domain, 
 SPAROscore produces scores that are resilient to differences in 
 sequencing depth, expression sparsity, and technical variation. 
 

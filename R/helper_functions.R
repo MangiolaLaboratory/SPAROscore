@@ -173,11 +173,6 @@ merge_minimum_n <- function(ranks, collapse_ranks = 4) {
 #'   (`DelayedArray::DelayedMatrix`).
 #'
 #'
-#' @param collapse_ranks A positive integer giving the number of lowest distinct
-#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
-#'   See [merge_minimum_n()].
-#'
-#'
 #' @returns An integer matrix of column-wise gene ranks with the same
 #'   dimensions and dimnames as `counts`. Lower ranks correspond to lower
 #'   expression.
@@ -195,12 +190,12 @@ merge_minimum_n <- function(ranks, collapse_ranks = 4) {
 #' )
 #'
 #' # Rank genes, merging the two lowest distinct ranks in each cell
-#' get_ranks_from_counts(counts, collapse_ranks = 2)
+#' get_ranks_from_counts(counts)
 #'
 #' @noRd
 #'
 #'
-get_ranks_from_counts <- function(counts, collapse_ranks = 4){
+get_ranks_from_counts <- function(counts){
     # Ensure rownames exist
     if(is.null(rownames(counts))){
         stop("SPAROscore says: Counts data do not have rownames.
@@ -242,8 +237,8 @@ get_ranks_from_counts <- function(counts, collapse_ranks = 4){
                                       preserveShape = TRUE,
                                       useNames =  FALSE)
 
-    # merge the n minimum values for each column of the ranks matrix
-    ranks <- merge_minimum_n(ranks = ranks, collapse_ranks = collapse_ranks)
+    # # merge the n minimum values for each column of the ranks matrix
+    # ranks <- merge_minimum_n(ranks = ranks, collapse_ranks = collapse_ranks)
 
     # port column names and rownames from count_data to full_rank_data
     rownames(ranks) <- count_data_rnames
@@ -267,9 +262,10 @@ get_ranks_from_counts <- function(counts, collapse_ranks = 4){
 #' `rank_vector` is assumed to contain ranks computed with
 #' `ties.method = "min"` (as in [get_ranks_from_counts()]), so each tie block
 #' starts at its shared rank value and ends one position before the next
-#' distinct rank. The last block ends at `length(rank_vector)`. Because
-#' [merge_minimum_n()] also assigns the minimum rank to the merged genes, its
-#' output can be used directly.
+#' distinct rank. It is expected that the lowest few ranks are collapsed with
+#' [merge_minimum_n()] before passed to this function. The last block ends at
+#' `length(rank_vector)`. Because [merge_minimum_n()] also assigns the minimum
+#' rank to the merged genes, its output can be used directly.
 #'
 #' Signature genes absent from `names(rank_vector)` are dropped, and
 #' duplicate signature genes are counted once.
@@ -277,7 +273,7 @@ get_ranks_from_counts <- function(counts, collapse_ranks = 4){
 #'
 #' @param rank_vector A named numeric vector of gene ranks for one sample,
 #'   cell, or spatial location. Names must be gene IDs, must be unique, and
-#'   no ranks may be `NA`.
+#'   no ranks may be `NA`. Expected to be passed through [merge_minimum_n()]
 #'
 #'
 #' @param signature A character vector of signature gene IDs.
@@ -518,8 +514,10 @@ sum_rank_weighted_discrete_exponential <- function(min_rank, max_rank,
 #'
 #' @details
 #' Ranks are assumed to be ascending with `ties.method = "min"`, as produced
-#' by [get_ranks_from_counts()]. Rank 1 is the lowest-expressed gene, so
-#' scores above 0.5 mean the signature genes are concentrated among the
+#' by [get_ranks_from_counts()]. Rank 1 is the lowest-expressed gene.
+#' These ranks are then expected to be collapsed for the lowest ranks.
+#'
+#' Scores above 0.5 mean the signature genes are concentrated among the
 #' highest-expressed genes, and scores below 0.5 mean the opposite.
 #'
 #' The total number of genes \eqn{G} is `length(rank_vector)`.
@@ -684,6 +682,11 @@ compute_sparoscore_per_cell <- function(rank_vector,
 #'   contain non-finite values.
 #'
 #'
+#' @param collapse_ranks A positive integer giving the number of lowest distinct
+#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
+#'   See [merge_minimum_n()].
+#'
+#'
 #' @param signature A character vector of gene IDs defining the signature.
 #'   IDs must match the row names of `ranks`.
 #'
@@ -715,7 +718,10 @@ compute_sparoscore_per_cell <- function(rank_vector,
 #' @noRd
 #'
 #'
-compute_sparoscores <- function(ranks, signature, theta_bounds = c(-500, 500)){
+compute_sparoscores <- function(ranks,
+                                signature,
+                                collapse_ranks = 4,
+                                theta_bounds = c(-500, 500)){
 
     # Validate the rank matrix
     if (!is.matrix(ranks) || !is.numeric(ranks)) {
@@ -735,8 +741,13 @@ compute_sparoscores <- function(ranks, signature, theta_bounds = c(-500, 500)){
              call. = FALSE)
     }
 
+
     # Warn about missing signature genes; error if none are present
     signature_genes <- validate_signature(signature, rownames(ranks))
+
+    # merge the n minimum values for each column of the ranks matrix
+    ranks <- merge_minimum_n(ranks = ranks, collapse_ranks = collapse_ranks)
+
 
     # Double storage avoids integer overflow in the rank sums
     storage.mode(ranks) <- "double"
@@ -772,19 +783,18 @@ compute_sparoscores <- function(ranks, signature, theta_bounds = c(-500, 500)){
 #'
 #' @details
 #' If `data_has_ranks = FALSE`, `matrix_object` is ranked with [get_ranks()]
-#' (ascending, ties at the minimum rank, lowest `collapse_ranks` distinct ranks
-#' merged).
 #'
 #'
 #' If `data_has_ranks = TRUE`, `matrix_object` must already contain ranks
-#' produced by [get_ranks()] and is used as given. In that case `collapse_ranks`
-#' is ignored, because merging has already been applied.
+#' produced by [get_ranks()] and is used as given.
 #'
+#' After the ranks are retrieved, the lowest `collapse_ranks` number of
+#' distinct ranks merged.
 #'
 #' @param matrix_object A matrix-like object (matrix, sparse matrix, delayed
 #'   matrix, or data frame) with genes in rows, as unique row names, and
-#'   samples, cells, or spatial locations in columns. Contains counts, or
-#'   ranks if `data_has_ranks = TRUE`.
+#'   samples, cells, or spatial locations in columns. Contains counts (default),
+#'   or ranks if `data_has_ranks = TRUE`.
 #'
 #'
 #' @param signatures Gene signature(s) to score: a character vector, a named
@@ -804,8 +814,7 @@ compute_sparoscores <- function(ranks, signature, theta_bounds = c(-500, 500)){
 #'
 #'
 #' @param collapse_ranks A positive integer giving the number of lowest distinct
-#'   rank values, per column, to merge into the minimum rank. Used only when
-#'   `data_has_ranks = FALSE`. Defaults to 4.
+#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
 #'
 #'
 #' @param prefix A string prepended to the output column names. Defaults to
@@ -864,14 +873,14 @@ augment_sparoscores_matrix <- function(matrix_object,
         ranks <- as.matrix(matrix_object)
     }
     else{
-        ranks <- get_ranks(counts = matrix_object,
-                           collapse_ranks = collapse_ranks)
+        ranks <- get_ranks(counts = matrix_object)
     }
 
     sparoscores <- get_scores(ranks = ranks,
                               signatures = signatures,
                               down_signatures = down_signatures,
                               prefix = prefix,
+                              collapse_ranks = collapse_ranks,
                               theta_bounds = theta_bounds)
 
     return(sparoscores)
@@ -941,8 +950,7 @@ augment_sparoscores_matrix <- function(matrix_object,
 #'
 #'
 #' @param collapse_ranks A positive integer giving the number of lowest distinct
-#'   rank values, per cell, to merge into the minimum rank. Used only when
-#'   `data_has_ranks = FALSE`. Defaults to 4.
+#'   rank values, per cell, to merge into the minimum rank. Defaults to 4.
 #'
 #'
 #' @param prefix A string prepended to the names of the metadata columns
@@ -1026,13 +1034,14 @@ augment_sparoscores_seurat <- function(seurat_object,
         ranks <- as.matrix(assay_data)
     }
     else{
-        ranks <- get_ranks(counts = assay_data, collapse_ranks = collapse_ranks)
+        ranks <- get_ranks(counts = assay_data)
     }
 
     sparoscores <- get_scores(ranks = ranks,
                               signatures = signatures,
                               down_signatures = down_signatures,
                               prefix = prefix,
+                              collapse_ranks = collapse_ranks,
                               theta_bounds = theta_bounds)
 
     # Store newly computed ranks in a layer named "ranks" in the assay
@@ -1112,8 +1121,7 @@ augment_sparoscores_seurat <- function(seurat_object,
 #'
 #'
 #' @param collapse_ranks A positive integer giving the number of lowest distinct
-#'   rank values, per cell, to merge into the minimum rank. Used only when
-#'   `data_has_ranks = FALSE`. Defaults to 4.
+#'   rank values, per cell, to merge into the minimum rank. Defaults to 4.
 #'
 #'
 #' @param prefix A string prepended to the names of the colData columns
@@ -1184,13 +1192,14 @@ augment_sparoscores_sce <- function(sce_object,
         # if user privided ranks, proceed directly
         ranks <- as.matrix(assay_data)
     } else {
-        ranks <- get_ranks(counts = assay_data, collapse_ranks = collapse_ranks)
+        ranks <- get_ranks(counts = assay_data)
     }
 
     sparoscores <- get_scores(ranks = ranks,
                               signatures = signatures,
                               down_signatures = down_signatures,
                               prefix = prefix,
+                              collapse_ranks = collapse_ranks,
                               theta_bounds = theta_bounds)
 
     # Store newly computed ranks in an assay named "ranks"

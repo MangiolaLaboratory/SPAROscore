@@ -34,14 +34,14 @@ SPAROscore adapts to varying levels of sparsity, allowing signature scores to be
 efficiently computed across bulk, single-cell, 
 and spatial transcriptomic datasets.
 
-The resulting scores quantify the relative expression of a gene signature 
+The resulting scores quantify the relative expression of a signature genes
 compared with the background expression of each sample/cell/domain, 
 making the scores straightforward to interpret biologically.
 
-Internally, SPAROscore ranks genes within each column and 
-computes the Spearman footrule distance between the observed ranks of the 
-signature genes and a background gene expression rank estimated from the 
-geometric mean expression of the sample, cell, or spatial domain.
+Internally, SPAROscore ranks genes within each column and in that rank space,
+fits a probabilistic model based on the discrete exponential distribution
+to quantify the skew of the signature ranks in each
+sample, cell, or spatial domain.
 
 
 # How to use SPAROscore?
@@ -145,10 +145,8 @@ More information on data structures and example codes can be found here:
 [Data structures](sparoscore_data_structures.html)
 
 # What are some advanced capabilities of SPAROscore?
-By default, background gene expression is approximated using geometric mean 
-expression values. This approximation can be overridden to accommodate 
-biological contexts in which signature genes are expected to have lower 
-expression. Users may provide custom background expression values to better 
+By default, the genes expressing the lowest four counts are considered the 
+same rank.  Users may alter this level to better 
 reflect these conditions and tailor the scoring accordingly. 
 
 Because gene ranking is the most computationally intensive step, SPAROscore 
