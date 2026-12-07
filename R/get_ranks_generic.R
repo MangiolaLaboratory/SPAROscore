@@ -1,18 +1,18 @@
 #' Compute gene ranks for SPAROscore
 #'
 #' Computes column-wise gene ranks from expression counts for each sample,
-#' cell, or spatial location, and merges the lowest-ranked genes in each
-#' column into a single tied rank. The result can be passed to
-#' [get_scores()].
+#' cell, or spatial location. The result can be passed to [get_scores()].
 #'
 #'
 #' @details
-#' Ranks are computed with [MatrixGenerics::colRanks()] in ascending order, so
-#' the least-expressed gene in a column receives rank 1 and the
-#' most-expressed gene receives the highest rank. Tied values receive the
-#' minimum rank (`ties.method = "min"`), so all zero-count genes in a column
+#' Ranks are computed with `MatrixGenerics::colRanks()`
+#' in ascending order, so the least-expressed gene in a column receives rank 1
+#' and the most-expressed gene receives the highest rank. Tied values receive
+#' the minimum rank (`ties.method = "min"`), so all zero-count genes in a column
 #' share rank 1.
 #'
+#' Merging of the lowest ranks is not done here; [get_scores()] applies it
+#' through its `collapse_ranks` argument.
 #'
 #' `get_ranks()` is an S4 generic with methods for base matrices, sparse
 #' matrices, delayed matrices, and data frames. Input must have gene IDs as
@@ -30,7 +30,7 @@
 #'   dimnames as `counts`.
 #'
 #'
-#' @seealso [get_scores()]
+#' @seealso \code{\link{get_scores}}
 #'
 #' @examples
 #' set.seed(1)
@@ -42,10 +42,10 @@
 #'
 #' ranks <- get_ranks(counts)
 #'
-#' # Merge only the two lowest distinct ranks in each cell
-#' ranks_merged <- get_ranks(counts)
 #'
 #' @name get_ranks
+#'
+#'
 #' @export
 
 # set the generic for get_ranks() methods
@@ -57,6 +57,7 @@ setGeneric("get_ranks",
 # set the method for get_ranks() where counts is a matrix
 #' Calculate gene ranking from expression data in a matrix
 #' @rdname get_ranks
+#' @noRd
 #' @export
 setMethod("get_ranks",
           signature('matrix'),
@@ -71,6 +72,7 @@ setMethod("get_ranks",
 # set the method for get_ranks() where counts is a sparseMatrix
 #' Calculate gene ranking from expression data in a sparseMatrix
 #' @rdname get_ranks
+#' @noRd
 #' @export
 setMethod("get_ranks",
           signature('sparseMatrix'),
@@ -85,6 +87,7 @@ setMethod("get_ranks",
 # set the method for get_ranks() where counts is a DelayedMatrix
 #' Calculate gene ranking from expression data in a DelayedMatrix
 #' @rdname get_ranks
+#' @noRd
 #' @export
 setMethod("get_ranks",
           signature('DelayedMatrix'),
@@ -99,6 +102,7 @@ setMethod("get_ranks",
 # set the method for get_ranks() where counts is a data.frame
 #' Calculate gene ranking from expression data in a data.frame
 #' @rdname get_ranks
+#' @noRd
 #' @export
 setMethod("get_ranks",
           signature('data.frame'),

@@ -2,47 +2,35 @@
 % Please edit documentation in R/get_ranks_generic.R
 \name{get_ranks}
 \alias{get_ranks}
-\alias{get_ranks,matrix-method}
-\alias{get_ranks,sparseMatrix-method}
-\alias{get_ranks,DelayedMatrix-method}
-\alias{get_ranks,data.frame-method}
 \title{Compute gene ranks for SPAROscore}
 \usage{
 get_ranks(counts)
-
-\S4method{get_ranks}{matrix}(counts)
-
-\S4method{get_ranks}{sparseMatrix}(counts)
-
-\S4method{get_ranks}{DelayedMatrix}(counts)
-
-\S4method{get_ranks}{data.frame}(counts)
 }
 \arguments{
 \item{counts}{A matrix-like object of expression counts with genes in rows
 and samples, cells, or spatial locations in columns. Supported classes
-are `matrix`, `Matrix::sparseMatrix`, `DelayedArray::DelayedMatrix`, and
-`data.frame`.}
+are \code{matrix}, \code{Matrix::sparseMatrix}, \code{DelayedArray::DelayedMatrix}, and
+\code{data.frame}.}
 }
 \value{
 An integer matrix of gene ranks with the same dimensions and
-  dimnames as `counts`.
+dimnames as \code{counts}.
 }
 \description{
 Computes column-wise gene ranks from expression counts for each sample,
-cell, or spatial location, and merges the lowest-ranked genes in each
-column into a single tied rank. The result can be passed to
-[get_scores()].
+cell, or spatial location. The result can be passed to \code{\link[=get_scores]{get_scores()}}.
 }
 \details{
-Ranks are computed with [MatrixGenerics::colRanks()] in ascending order, so
-the least-expressed gene in a column receives rank 1 and the
-most-expressed gene receives the highest rank. Tied values receive the
-minimum rank (`ties.method = "min"`), so all zero-count genes in a column
+Ranks are computed with \code{MatrixGenerics::colRanks()}
+in ascending order, so the least-expressed gene in a column receives rank 1
+and the most-expressed gene receives the highest rank. Tied values receive
+the minimum rank (\code{ties.method = "min"}), so all zero-count genes in a column
 share rank 1.
 
+Merging of the lowest ranks is not done here; \code{\link[=get_scores]{get_scores()}} applies it
+through its \code{collapse_ranks} argument.
 
-`get_ranks()` is an S4 generic with methods for base matrices, sparse
+\code{get_ranks()} is an S4 generic with methods for base matrices, sparse
 matrices, delayed matrices, and data frames. Input must have gene IDs as
 row names and sample or cell IDs as column names. Data frames must contain
 only numeric columns.
@@ -57,10 +45,8 @@ counts <- matrix(
 
 ranks <- get_ranks(counts)
 
-# Merge only the two lowest distinct ranks in each cell
-ranks_merged <- get_ranks(counts)
 
 }
 \seealso{
-[get_scores()]
+\code{\link{get_scores}}
 }

@@ -9,7 +9,7 @@
 #' proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
 #' genes and \eqn{\theta} is a skew parameter. Each signature gene's
 #' likelihood is the total model probability of its tie block, so tied genes
-#' (including those merged by [merge_minimum_n()]) are not treated as having
+#' (including the lowest ranks merged by `collapse_ranks`) are not treated as
 #' distinct ranks. The maximum likelihood estimate of \eqn{\theta} is found
 #' by root finding on the derivative of the log-likelihood, and the score is
 #' the normalized expected rank under the fitted model.
@@ -20,18 +20,21 @@
 #' below 0.5 among the lowest, and 0.5 means no skew. 0.5 is also returned
 #' when the skew cannot be estimated.
 #'
-#' Prior to score computations, `collapse_ranks` number of lowest distinct
-#' rank values in each column are then merged into that column's minimum rank,
-#' applying a common censoring to low-expressed genes.
+#' Before scores are computed, the `collapse_ranks` lowest distinct rank
+#' values in each column are merged into that column's minimum rank. This
+#' applies a common censoring to low-expressed genes.
 #'
 #' Signature genes absent from `rownames(ranks)` trigger a warning and are
 #' dropped. An error is raised if a signature has no genes in `ranks`.
 #'
 #' If `down_signatures` is supplied, each signature's down score is subtracted
 #' from its up score, giving values between -1 and 1 (0 means equal skew).
-#' When more than one signature is scored, the names of `down_signatures`
-#' must match those of `signatures`; they are matched by name, not position.
-#' A single up and single down signature are paired regardless of name.
+#'
+#' For lists and `GeneSetCollection`s, `down_signatures` must contain one
+#' signature for each signature in `signatures`, with matching names; they
+#' are paired by name, not position, even when there is only one. A single
+#' character vector or `GeneSet` is paired with its down signature
+#' regardless of name.
 #'
 #' `get_scores()` is an S4 generic on `signatures`. Character vectors are
 #' scored as one signature named `"SPAROscore"`.
@@ -51,8 +54,8 @@
 #'
 #'
 #' @param down_signatures Optional signature(s) whose scores are subtracted
-#'   from those of `signatures`. Accepts the same input types. Defaults to
-#'   `NULL`.
+#'   from those of `signatures`. Must be the same type as `signatures`.
+#'   Defaults to `NULL`.
 #'
 #'
 #' @param prefix A string prepended to the output column names. Defaults to
@@ -69,8 +72,10 @@
 #'
 #'
 #' @returns A numeric matrix with one row per column of `ranks` (named by
-#'   `colnames(ranks)`) and one column per signature. A single character
-#'   vector gives one column named `"SPAROscore"`.
+#'   `colnames(ranks)`) and one column per signature. Columns are named
+#'   `"SPAROscore"` for a character vector, the set name for a `GeneSet`,
+#'   and the signature names otherwise, each preceded by `prefix`. With
+#'   `down_signatures`, columns keep the names of the up signatures.
 #'
 #' @seealso [get_ranks()]
 #'
@@ -116,6 +121,7 @@ setGeneric("get_scores",
 # set the method for get_scores() where signatures is a character vector
 #' Compute scores where signatures is a character vector
 #' @rdname get_scores
+#' @noRd
 #' @export
 setMethod("get_scores",
           signature(signatures = "character"),
@@ -164,6 +170,7 @@ setMethod("get_scores",
 
 
 #' @rdname get_scores
+#' @noRd
 #' @export
 setMethod("get_scores",
           signature(signatures = "list"),
@@ -268,6 +275,7 @@ setMethod("get_scores",
 # set the method for get_scores() where signatures is a GeneSet S4 class
 #' Compute scores where signatures is a GeneSet S4 class
 #' @rdname get_scores
+#' @noRd
 #' @export
 setMethod("get_scores",
           signature(signatures = "GeneSet"),
@@ -312,6 +320,7 @@ setMethod("get_scores",
 # set the method for get_scores() where signatures is a GeneSetCollection
 #' Compute scores where signatures is a GeneSetCollection S4 class
 #' @rdname get_scores
+#' @noRd
 #' @export
 setMethod("get_scores",
           signature(signatures = "GeneSetCollection"),

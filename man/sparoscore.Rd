@@ -2,12 +2,6 @@
 % Please edit documentation in R/sparoscore_generic.R
 \name{sparoscore}
 \alias{sparoscore}
-\alias{sparoscore,matrix-method}
-\alias{sparoscore,sparseMatrix-method}
-\alias{sparoscore,DelayedMatrix-method}
-\alias{sparoscore,data.frame-method}
-\alias{sparoscore,Seurat-method}
-\alias{sparoscore,SummarizedExperiment-method}
 \title{Compute SPAROscores}
 \usage{
 sparoscore(
@@ -21,115 +15,43 @@ sparoscore(
   prefix = "",
   theta_bounds = c(-500, 500)
 )
-
-\S4method{sparoscore}{matrix}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = NULL,
-  layer = NULL,
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{sparoscore}{sparseMatrix}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = NULL,
-  layer = NULL,
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{sparoscore}{DelayedMatrix}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = NULL,
-  layer = NULL,
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{sparoscore}{data.frame}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = NULL,
-  layer = NULL,
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{sparoscore}{Seurat}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = "RNA",
-  layer = "counts",
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{sparoscore}{SummarizedExperiment}(
-  data,
-  signatures,
-  down_signatures = NULL,
-  data_has_ranks = FALSE,
-  assay = "counts",
-  layer = NULL,
-  collapse_ranks = 4,
-  prefix = "",
-  theta_bounds = c(-500, 500)
-)
 }
 \arguments{
 \item{data}{Input data object.
 Supported classes include:
 \itemize{
-  \item Dense matrices (`matrix`)
-  \item Sparse matrices (`sparseMatrix`)
-  \item Delayed matrices (`DelayedMatrix`)
-  \item Data frames
-  \item Seurat objects
-  \item `SummarizedExperiment` (and derived objects)
-  \item `SingleCellExperiment`
-  \item `SpatialExperiment`
-  \item `RangedSummarizedExperiment`
+\item Dense matrices (\code{matrix})
+\item Sparse matrices (\code{sparseMatrix})
+\item Delayed matrices (\code{DelayedMatrix})
+\item Data frames
+\item Seurat objects
+\item \code{SummarizedExperiment} (and derived objects)
+\item \code{SingleCellExperiment}
+\item \code{SpatialExperiment}
+\item \code{RangedSummarizedExperiment}
 }
- Genes are in rows, with unique row names. Samples or cells or spatial
- locations are in columns.}
+Genes are in rows, with unique row names. Samples or cells or spatial
+locations are in columns.}
 
 \item{signatures}{Gene signature(s) to score.
 Supported inputs include:
 \itemize{
-  \item A character vector representing a single gene signature.
-  \item A named list of character vectors representing multiple signatures.
-  \item A `GeneSet` object.
-  \item A `GeneSetCollection` object.
+\item A character vector representing a single gene signature.
+\item A named list of character vectors representing multiple signatures.
+\item A \code{GeneSet} object.
+\item A \code{GeneSetCollection} object.
 }}
 
 \item{down_signatures}{Optional signature(s) to be considered for scoring
- the down-regulation effect. Must be the same type as `signatures`.
- If provided, names(down_signatures) must match names(signatures).
-  Defaults to `NULL`.
+the down-regulation effect. Must be the same type as \code{signatures}.
+For lists and GeneSetCollections, names must match those of signatures.
+Defaults to \code{NULL}.
 
-  When down_signatures is not NULL,
-  Final Score <- Score(signatures) - Score(down_signatures)}
+When down_signatures is not NULL,
+Final Score <- Score(signatures) - Score(down_signatures)}
 
 \item{data_has_ranks}{Logical indicating whether the supplied data already
-contains feature ranks. If `FALSE` (default), ranks are computed from
+contains feature ranks. If \code{FALSE} (default), ranks are computed from
 expression values prior to scoring.}
 
 \item{assay}{Character string specifying the name of
@@ -149,54 +71,48 @@ Used only for Seurat objects. Ignored for all other inputs.}
 
 \item{collapse_ranks}{A positive integer giving the number of lowest distinct
 rank values, per column, to merge into the minimum rank. Used only when
-  `data_has_ranks = FALSE`. Defaults to 4.}
+\code{data_has_ranks = FALSE}. Defaults to 4.}
 
 \item{prefix}{A string prepended to the names of the score columns.
-Defaults to `""`.}
+Defaults to \code{""}.}
 
 \item{theta_bounds}{A numeric vector of length 2 giving the search range
-for `theta`, the skew parameter in the fitted model.
-Defaults to `c(-500, 500)`.
+for \code{theta}, the skew parameter in the fitted model.
+Defaults to \code{c(-500, 500)}.
 Magnitudes much beyond 700 risk overflow.}
 }
 \value{
 Method-dependent:
 \itemize{
-  \item Matrix-like inputs return a numeric matrix of SPAROscores.
-  \item Seurat inputs return the Seurat object with
-  \itemize{
-             \item One or more metadata columns containing SPAROscores
-             for the supplied signature(s).
-             \item A metadata column named "rank_caps" containing the
-             rank cap for each cell.
-             \item A "ranks" layer added to the selected assay
-             when ranks are calculated from expression data.
-         }
-  \item SummarizedExperiment-derived inputs return the same object with
-  \itemize{
-          \item One or more SPAROscore columns added to colData().
-          \item A "rank_caps" column added to colData().
-          \item A "ranks" assay added when ranks are computed from
-          expression data.
-         }
+\item Matrix-like inputs return a numeric matrix of SPAROscores.
+\item Seurat inputs return the Seurat object with
+\itemize{
+\item One or more metadata columns containing SPAROscores
+for the supplied signature(s).
+\item A "ranks" layer added to the selected assay
+when ranks are calculated from expression data.
+}
+\item SummarizedExperiment-derived inputs return the same object with
+\itemize{
+\item One or more SPAROscore columns added to colData().
+\item A "ranks" assay added when ranks are computed from
+expression data.
+}
 }
 }
 \description{
 Computes SPAROscores for one or more gene signatures from a matrix-like
-object, a Seurat object, or a Bioconductor `SummarizedExperiment`-derived
+object, a Seurat object, or a Bioconductor \code{SummarizedExperiment}-derived
 object.
 }
 \details{
 For matrix-like input it returns a matrix of signature scores. For Seurat and
-`SummarizedExperiment`-derived objects it adds the scores to the object's
+\code{SummarizedExperiment}-derived objects it adds the scores to the object's
 metadata and returns the object.
-
-
 
 sparoscore() is an S4 generic that dispatches on the class of data.
 The method selected determines how SPAROscores are computed and where the
 results are stored.
-
 
 The method fits a discrete exponential model of rank to the signature genes
 in each of the column (sample, cell, or spatial location) in the provided
@@ -204,7 +120,7 @@ gene expression data. The model gives rank \eqn{r} probability
 proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
 genes and \eqn{\theta} is a skew parameter. Each signature gene's
 likelihood is the total model probability of its tie block, so tied genes
-(including those merged by [merge_minimum_n()]) are not treated as having
+(including the lowest ranks merged by \code{collapse_ranks}) are not treated as
 distinct ranks. The maximum likelihood estimate of \eqn{\theta} is found
 by root finding on the derivative of the log-likelihood, and the score is
 the normalized expected rank under the fitted model.
@@ -218,23 +134,25 @@ Signature genes absent from the data trigger a warning and are dropped.
 An error is raised if a signature has no genes in the data. Gene IDs (row
 names) must be unique.
 
-If `data_has_ranks = FALSE`, genes are ranked within each sample, cell, or
-spatial location with [get_ranks()]: ascending, ties at the minimum rank,
-and the `collapse_ranks` lowest distinct ranks merged into one. If
-`data_has_ranks = TRUE`, the supplied ranks must come from [get_ranks()]
-and are used as given, so `collapse_ranks` is ignored.
+If \code{data_has_ranks = FALSE}, genes are first ranked within each sample,
+cell, or spatial location with \code{\link[=get_ranks]{get_ranks()}}: ascending, with ties at the
+minimum rank. If \code{data_has_ranks = TRUE}, the supplied ranks must come
+from \code{\link[=get_ranks]{get_ranks()}} and are used as given. In both cases, the
+\code{collapse_ranks} lowest distinct ranks in each column are then merged
+into one when scores are computed (see \code{\link[=get_scores]{get_scores()}}).
 
-If `down_signatures` is supplied, each signature's down score is
+If \code{down_signatures} is supplied, each signature's down score is
 subtracted from its up score, giving values between -1 and 1.
-`down_signatures`
-must be the same type as `signatures`. Signatures are paired one-to-one: by
-name when there are several, and regardless of name for a single pair. Gene
+\code{down_signatures} must be the same type as \code{signatures}.
+Signatures are paired one-to-one by name for lists and
+\code{GeneSetCollection}s (even when there is only one),
+and regardless of name for a single character vector or \code{GeneSet}. Gene
 counts may differ between up and down signatures.
 
-For Seurat objects, computed ranks are stored in a `"ranks"` layer of the
-assay. For `SummarizedExperiment`-derived objects, they are stored in a
-`"ranks"` assay. Existing `"ranks"` data and existing metadata columns with
-the same names as the scores are overwritten, with a warning. Use `prefix`
+For Seurat objects, computed ranks are stored in a \code{"ranks"} layer of the
+assay. For \code{SummarizedExperiment}-derived objects, they are stored in a
+\code{"ranks"} assay. Existing \code{"ranks"} data and existing metadata columns with
+the same names as the scores are overwritten, with a warning. Use \code{prefix}
 to avoid this.
 }
 \examples{
@@ -286,6 +204,6 @@ sce <- sparoscore(
 
 }
 \seealso{
-\code{\link{get_ranks}},
-\code{\link{get_scores}}
+\code{\link[=get_ranks]{get_ranks()}},
+\code{\link[=get_scores]{get_scores()}}
 }
