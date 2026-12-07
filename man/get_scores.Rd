@@ -13,6 +13,7 @@ get_scores(
   signatures,
   down_signatures = NULL,
   prefix = "",
+  collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
 
@@ -21,6 +22,7 @@ get_scores(
   signatures,
   down_signatures = NULL,
   prefix = "",
+  collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
 
@@ -29,6 +31,7 @@ get_scores(
   signatures,
   down_signatures = NULL,
   prefix = "",
+  collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
 
@@ -37,6 +40,7 @@ get_scores(
   signatures,
   down_signatures = NULL,
   prefix = "",
+  collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
 
@@ -45,6 +49,7 @@ get_scores(
   signatures,
   down_signatures = NULL,
   prefix = "",
+  collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
 }
@@ -67,6 +72,9 @@ from those of `signatures`. Accepts the same input types. Defaults to
 
 \item{prefix}{A string prepended to the output column names. Defaults to
 `""`.}
+
+\item{collapse_ranks}{A positive integer giving the number of lowest distinct
+rank values, per column, to merge into the minimum rank. Defaults to 4.}
 
 \item{theta_bounds}{A numeric vector of length 2 giving the search range
 for `theta`, the skew parameter.
@@ -97,6 +105,10 @@ Scores lie between about 0 and 1. A score above 0.5 means the signature
 genes are concentrated among the highest-expressed genes in that column,
 below 0.5 among the lowest, and 0.5 means no skew. 0.5 is also returned
 when the skew cannot be estimated.
+
+Prior to score computations, `collapse_ranks` number of lowest distinct
+rank values in each column are then merged into that column's minimum rank,
+applying a common censoring to low-expressed genes.
 
 Signature genes absent from `rownames(ranks)` trigger a warning and are
 dropped. An error is raised if a signature has no genes in `ranks`.

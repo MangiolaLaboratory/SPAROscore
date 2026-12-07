@@ -51,8 +51,8 @@ conventional differential expression and clustering analyses.
 
 SPAROscore is a rank-based gene signature scoring method designed to provide 
 robust signature scores across a wide range of transcriptomics technologies. 
-By ranking genes within each column and comparing the observed ordering of 
-signature genes against the background gene expression profile, 
+By ranking genes within each column and modeling the skew in the signature ranks
+relative to the gene expression profile of the whole sample/cell/spatial domain, 
 SPAROscore produces scores that are resilient to differences in 
 sequencing depth, expression sparsity, and technical variation. 
 
@@ -630,7 +630,7 @@ spatial coordinates, tissue images, and manually annotated cortical layers.
 ## Visualise the tissue morphology
 ```{r sp-2}
 # for simplicity of the vignette, work with one sample
-dlpfc_spe <- dlpfc_spe[ , dlpfc_spe$sample_id == "151676"]
+dlpfc_spe <- dlpfc_spe[ , dlpfc_spe$sample_id == "151675"]
 
 # visualise the cortical annotations
 vis_clus(spe = dlpfc_spe, 
@@ -717,7 +717,7 @@ dlpfc_metadata %>%
     ggplot(aes(y = reorder(Region, Oligo_SPAROscore, median),
            x = Oligo_SPAROscore, 
            fill = Region)) +
-    geom_boxplot() +
+    geom_boxplot(outliers = FALSE) +
     labs(x = "Oligo SPAROscore",
          y = "DLPFC Regions",
          title = "Pathway activity in cortical layers") +

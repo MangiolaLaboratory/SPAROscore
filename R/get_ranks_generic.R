@@ -13,9 +13,6 @@
 #' minimum rank (`ties.method = "min"`), so all zero-count genes in a column
 #' share rank 1.
 #'
-#' The `n_merge` lowest distinct rank values in each column are then merged
-#' into that column's minimum rank, applying a
-#' common censoring to low-expressed genes.
 #'
 #' `get_ranks()` is an S4 generic with methods for base matrices, sparse
 #' matrices, delayed matrices, and data frames. Input must have gene IDs as
@@ -27,10 +24,6 @@
 #'   and samples, cells, or spatial locations in columns. Supported classes
 #'   are `matrix`, `Matrix::sparseMatrix`, `DelayedArray::DelayedMatrix`, and
 #'   `data.frame`.
-#'
-#'
-#' @param n_merge A positive integer giving the number of lowest distinct
-#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
 #'
 #'
 #' @returns An integer matrix of gene ranks with the same dimensions and
@@ -50,14 +43,14 @@
 #' ranks <- get_ranks(counts)
 #'
 #' # Merge only the two lowest distinct ranks in each cell
-#' ranks_merged <- get_ranks(counts, n_merge = 2)
+#' ranks_merged <- get_ranks(counts)
 #'
 #' @name get_ranks
 #' @export
 
 # set the generic for get_ranks() methods
 setGeneric("get_ranks",
-           function(counts, n_merge = 4)
+           function(counts)
                standardGeneric("get_ranks"))
 
 
@@ -66,10 +59,10 @@ setGeneric("get_ranks",
 #' @rdname get_ranks
 #' @export
 setMethod("get_ranks",
-          signature('matrix','ANY'),
-          function(counts, n_merge = 4){
+          signature('matrix'),
+          function(counts){
               #call the helper function
-              ranks <- get_ranks_from_counts(counts, n_merge = n_merge)
+              ranks <- get_ranks_from_counts(counts)
               return(ranks)
           }
 )
@@ -80,10 +73,10 @@ setMethod("get_ranks",
 #' @rdname get_ranks
 #' @export
 setMethod("get_ranks",
-          signature('sparseMatrix','ANY'),
-          function(counts, n_merge = 4){
+          signature('sparseMatrix'),
+          function(counts){
               #call the helper function
-              ranks <- get_ranks_from_counts(counts, n_merge = n_merge)
+              ranks <- get_ranks_from_counts(counts)
               return(ranks)
           }
 )
@@ -94,10 +87,10 @@ setMethod("get_ranks",
 #' @rdname get_ranks
 #' @export
 setMethod("get_ranks",
-          signature('DelayedMatrix','ANY'),
-          function(counts, n_merge = 4){
+          signature('DelayedMatrix'),
+          function(counts){
               #call the helper function
-              ranks <- get_ranks_from_counts(counts, n_merge = n_merge)
+              ranks <- get_ranks_from_counts(counts)
               return(ranks)
           }
 )
@@ -108,8 +101,8 @@ setMethod("get_ranks",
 #' @rdname get_ranks
 #' @export
 setMethod("get_ranks",
-          signature('data.frame','ANY'),
-          function(counts, n_merge = 4){
+          signature('data.frame'),
+          function(counts){
               # check if all columns are numeric in the df
               if (!all(vapply(counts, is.numeric, logical(1)))) {
                   stop("SPAROscore says: all columns of counts must be numeric",
@@ -117,8 +110,7 @@ setMethod("get_ranks",
               }
 
               #call the helper function
-              ranks <- get_ranks_from_counts(as.matrix(counts),
-                                             n_merge = n_merge)
+              ranks <- get_ranks_from_counts(as.matrix(counts))
               return(ranks)
           }
 )

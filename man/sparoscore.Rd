@@ -17,7 +17,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = NULL,
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -29,7 +29,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = NULL,
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -41,7 +41,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = NULL,
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -53,7 +53,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = NULL,
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -65,7 +65,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = NULL,
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -77,7 +77,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = "RNA",
   layer = "counts",
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -89,7 +89,7 @@ sparoscore(
   data_has_ranks = FALSE,
   assay = "counts",
   layer = NULL,
-  n_merge = 4,
+  collapse_ranks = 4,
   prefix = "",
   theta_bounds = c(-500, 500)
 )
@@ -147,9 +147,9 @@ When data_has_ranks = TRUE, it should contain pre-computed ranks.
 Defaults to "counts"
 Used only for Seurat objects. Ignored for all other inputs.}
 
-\item{n_merge}{A positive integer giving the number of lowest distinct rank
-values, per column, to merge into the minimum rank. Used only when
-`data_has_ranks = FALSE`. Defaults to 4.}
+\item{collapse_ranks}{A positive integer giving the number of lowest distinct
+rank values, per column, to merge into the minimum rank. Used only when
+  `data_has_ranks = FALSE`. Defaults to 4.}
 
 \item{prefix}{A string prepended to the names of the score columns.
 Defaults to `""`.}
@@ -220,9 +220,9 @@ names) must be unique.
 
 If `data_has_ranks = FALSE`, genes are ranked within each sample, cell, or
 spatial location with [get_ranks()]: ascending, ties at the minimum rank,
-and the `n_merge` lowest distinct ranks merged into one. If
+and the `collapse_ranks` lowest distinct ranks merged into one. If
 `data_has_ranks = TRUE`, the supplied ranks must come from [get_ranks()]
-and are used as given, so `n_merge` is ignored.
+and are used as given, so `collapse_ranks` is ignored.
 
 If `down_signatures` is supplied, each signature's down score is
 subtracted from its up score, giving values between -1 and 1.

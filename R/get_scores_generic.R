@@ -4,6 +4,7 @@
 #' returned by [get_ranks()]. For each sample, cell, or spatial location, a
 #' discrete exponential model of rank is fitted to the signature genes.
 #'
+#'
 #' The model gives rank \eqn{r} probability
 #' proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
 #' genes and \eqn{\theta} is a skew parameter. Each signature gene's
@@ -18,6 +19,10 @@
 #' genes are concentrated among the highest-expressed genes in that column,
 #' below 0.5 among the lowest, and 0.5 means no skew. 0.5 is also returned
 #' when the skew cannot be estimated.
+#'
+#' Prior to score computations, `collapse_ranks` number of lowest distinct
+#' rank values in each column are then merged into that column's minimum rank,
+#' applying a common censoring to low-expressed genes.
 #'
 #' Signature genes absent from `rownames(ranks)` trigger a warning and are
 #' dropped. An error is raised if a signature has no genes in `ranks`.
@@ -52,6 +57,10 @@
 #'
 #' @param prefix A string prepended to the output column names. Defaults to
 #'   `""`.
+#'
+#'
+#' @param collapse_ranks A positive integer giving the number of lowest distinct
+#'   rank values, per column, to merge into the minimum rank. Defaults to 4.
 #'
 #'
 #' @param theta_bounds A numeric vector of length 2 giving the search range
@@ -97,6 +106,7 @@ setGeneric("get_scores",
                     signatures,
                     down_signatures = NULL,
                     prefix = "",
+                    collapse_ranks = 4,
                     theta_bounds = c(-500, 500))
                standardGeneric("get_scores"))
 
@@ -110,13 +120,16 @@ setGeneric("get_scores",
 setMethod("get_scores",
           signature(signatures = "character"),
           function(ranks,
-                   signatures, down_signatures = NULL,
+                   signatures,
+                   down_signatures = NULL,
                    prefix = "",
+                   collapse_ranks = 4,
                    theta_bounds = c(-500, 500)){
 
               # call the helper function
               sparoscores <- compute_sparoscores(ranks = ranks,
                                             signature = signatures,
+                                            collapse_ranks = collapse_ranks,
                                             theta_bounds = theta_bounds)
 
               # convert the scores to a matrix and add dimanems
@@ -136,6 +149,7 @@ setMethod("get_scores",
                   down_scores <- compute_sparoscores(
                       ranks = ranks,
                       signature = down_signatures,
+                      collapse_ranks = collapse_ranks,
                       theta_bounds = theta_bounds)
 
                   # final score is up_score - down_score
@@ -157,6 +171,7 @@ setMethod("get_scores",
                    signatures,
                    down_signatures = NULL,
                    prefix = "",
+                   collapse_ranks = 4,
                    theta_bounds = c(-500, 500)){
 
               # Validate the up signatures
@@ -181,6 +196,7 @@ setMethod("get_scores",
                   FUN = function(geneset) {
                       compute_sparoscores(ranks = ranks,
                                           signature = geneset,
+                                          collapse_ranks = collapse_ranks,
                                           theta_bounds = theta_bounds)
                   },
                   FUN.VALUE = numeric(ncol(ranks))
@@ -229,6 +245,7 @@ setMethod("get_scores",
                       FUN = function(geneset) {
                           compute_sparoscores(ranks = ranks,
                                               signature = geneset,
+                                              collapse_ranks = collapse_ranks,
                                               theta_bounds = theta_bounds)
                       },
                       FUN.VALUE = numeric(ncol(ranks))
@@ -258,11 +275,13 @@ setMethod("get_scores",
                    signatures,
                    down_signatures = NULL,
                    prefix = "",
+                   collapse_ranks = 4,
                    theta_bounds = c(-500, 500)){
 
               sparoscores <- compute_sparoscores(
                   ranks = ranks,
                   signature = GSEABase::geneIds(signatures),
+                  collapse_ranks = collapse_ranks,
                   theta_bounds = theta_bounds)
 
               sparoscores <- matrix(sparoscores, ncol = 1,
@@ -277,6 +296,7 @@ setMethod("get_scores",
                   down_scores <- compute_sparoscores(
                       ranks = ranks,
                       signature = GSEABase::geneIds(down_signatures),
+                      collapse_ranks = collapse_ranks,
                       theta_bounds = theta_bounds
                   )
 
@@ -299,6 +319,7 @@ setMethod("get_scores",
                    signatures,
                    down_signatures = NULL,
                    prefix = "",
+                   collapse_ranks = 4,
                    theta_bounds = c(-500, 500)){
 
               # get the up signatures
@@ -321,6 +342,7 @@ setMethod("get_scores",
                   FUN = function(genes) {
                       compute_sparoscores(ranks = ranks,
                                           signature = genes,
+                                          collapse_ranks = collapse_ranks,
                                           theta_bounds = theta_bounds)
                   },
                   FUN.VALUE = numeric(ncol(ranks))
@@ -357,6 +379,7 @@ setMethod("get_scores",
                       FUN = function(genes) {
                           compute_sparoscores(ranks = ranks,
                                               signature = genes,
+                                              collapse_ranks = collapse_ranks,
                                               theta_bounds = theta_bounds)
                       },
                       FUN.VALUE = numeric(ncol(ranks))

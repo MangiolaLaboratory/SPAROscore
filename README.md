@@ -2,9 +2,9 @@
 
 **SParsity-Adaptive RObust Gene Signature Scoring** for Transcriptomics Data
 
-SPAROscore is a robust gene signature scoring method for bulk, single-cell, and spatial transcriptomics data. It is designed to perform consistently across diverse gene expression datasets by adapting to varying levels of data sparsity, enabling efficient and reliable signature scoring across multiple transcriptomic modalities.
+SPAROscore is a robust gene signature scoring method for heterogeneous data, including bulk, single-cell, and spatial transcriptomics. It is designed to perform consistently across diverse gene expression datasets by adapting to varying levels of data sparsity, enabling efficient and reliable signature scoring across multiple transcriptomic modalities.
 
-SPAROscore quantifies the relative expression of a gene signature with respect to the background expression of each sample, cell, or spatial domain. This method makes the resulting scores easy to interpret biologically and facilitates comparisons across heterogeneous datasets.
+SPAROscore employs a probabilistic model to quantify the relative expression of a gene signature with respect to the background expression of each sample, cell, or spatial domain. This method makes the resulting scores easy to interpret biologically and facilitates comparisons across heterogeneous datasets.
 
 ## Installation
 
