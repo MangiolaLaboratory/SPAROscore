@@ -21,7 +21,7 @@
 #' proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
 #' genes and \eqn{\theta} is a skew parameter. Each signature gene's
 #' likelihood is the total model probability of its tie block, so tied genes
-#' (including those merged by [merge_minimum_n()]) are not treated as having
+#' (including the lowest ranks merged by `collapse_ranks`) are not treated as
 #' distinct ranks. The maximum likelihood estimate of \eqn{\theta} is found
 #' by root finding on the derivative of the log-likelihood, and the score is
 #' the normalized expected rank under the fitted model.
@@ -35,17 +35,19 @@
 #' An error is raised if a signature has no genes in the data. Gene IDs (row
 #' names) must be unique.
 #'
-#' If `data_has_ranks = FALSE`, genes are ranked within each sample, cell, or
-#' spatial location with [get_ranks()]: ascending, ties at the minimum rank,
-#' and the `collapse_ranks` lowest distinct ranks merged into one. If
-#' `data_has_ranks = TRUE`, the supplied ranks must come from [get_ranks()]
-#' and are used as given, so `collapse_ranks` is ignored.
+#' If `data_has_ranks = FALSE`, genes are first ranked within each sample,
+#' cell, or spatial location with [get_ranks()]: ascending, with ties at the
+#' minimum rank. If `data_has_ranks = TRUE`, the supplied ranks must come
+#' from [get_ranks()] and are used as given. In both cases, the
+#' `collapse_ranks` lowest distinct ranks in each column are then merged
+#' into one when scores are computed (see [get_scores()]).
 #'
 #' If `down_signatures` is supplied, each signature's down score is
 #' subtracted from its up score, giving values between -1 and 1.
-#' `down_signatures`
-#' must be the same type as `signatures`. Signatures are paired one-to-one: by
-#' name when there are several, and regardless of name for a single pair. Gene
+#' `down_signatures` must be the same type as `signatures`.
+#' Signatures are paired one-to-one by name for lists and
+#' `GeneSetCollection`s (even when there is only one),
+#' and regardless of name for a single character vector or `GeneSet`. Gene
 #' counts may differ between up and down signatures.
 #'
 #' For Seurat objects, computed ranks are stored in a `"ranks"` layer of the
@@ -83,7 +85,7 @@
 #'
 #' @param down_signatures Optional signature(s) to be considered for scoring
 #'  the down-regulation effect. Must be the same type as `signatures`.
-#'  If provided, names(down_signatures) must match names(signatures).
+#'  For lists and GeneSetCollections, names must match those of signatures.
 #'   Defaults to `NULL`.
 #'
 #'   When down_signatures is not NULL,
@@ -134,23 +136,20 @@
 #'   \itemize{
 #'              \item One or more metadata columns containing SPAROscores
 #'              for the supplied signature(s).
-#'              \item A metadata column named "rank_caps" containing the
-#'              rank cap for each cell.
 #'              \item A "ranks" layer added to the selected assay
 #'              when ranks are calculated from expression data.
 #'          }
 #'   \item SummarizedExperiment-derived inputs return the same object with
 #'   \itemize{
 #'           \item One or more SPAROscore columns added to colData().
-#'           \item A "rank_caps" column added to colData().
 #'           \item A "ranks" assay added when ranks are computed from
 #'           expression data.
 #'          }
 #' }
 #'
 #' @seealso
-#' \code{\link{get_ranks}},
-#' \code{\link{get_scores}}
+#' [get_ranks()],
+#' [get_scores()]
 #'
 #' @examples
 #' set.seed(1)
@@ -221,6 +220,7 @@ setGeneric("sparoscore",
 # set the method for sparoscore() where data is a matrix
 #' Compute SPAROscores for matrix objects
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "matrix"),
@@ -252,6 +252,7 @@ setMethod("sparoscore",
 # set the method for sparoscore() where data is a sparseMatrix
 #' Compute SPAROscores for sparseMatrix objects
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "sparseMatrix"),
@@ -281,6 +282,7 @@ setMethod("sparoscore",
 
 
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "DelayedMatrix"),
@@ -310,6 +312,7 @@ setMethod("sparoscore",
 
 
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "data.frame"),
@@ -339,6 +342,7 @@ setMethod("sparoscore",
 
 
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "Seurat"),
@@ -372,6 +376,7 @@ setMethod("sparoscore",
 # Covers SingleCellExperiment, SpatialExperiment and
 # RangedSummarizedExperiment, which all extend SummarizedExperiment
 #' @rdname sparoscore
+#' @noRd
 #' @export
 setMethod("sparoscore",
           signature(data = "SummarizedExperiment"),

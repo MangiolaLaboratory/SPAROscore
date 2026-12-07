@@ -2,10 +2,6 @@
 % Please edit documentation in R/get_scores_generic.R
 \name{get_scores}
 \alias{get_scores}
-\alias{get_scores,ANY,character-method}
-\alias{get_scores,ANY,list-method}
-\alias{get_scores,ANY,GeneSet-method}
-\alias{get_scores,ANY,GeneSetCollection-method}
 \title{Compute SPAROscores from pre-computed gene ranks}
 \usage{
 get_scores(
@@ -16,78 +12,46 @@ get_scores(
   collapse_ranks = 4,
   theta_bounds = c(-500, 500)
 )
-
-\S4method{get_scores}{ANY,character}(
-  ranks,
-  signatures,
-  down_signatures = NULL,
-  prefix = "",
-  collapse_ranks = 4,
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{get_scores}{ANY,list}(
-  ranks,
-  signatures,
-  down_signatures = NULL,
-  prefix = "",
-  collapse_ranks = 4,
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{get_scores}{ANY,GeneSet}(
-  ranks,
-  signatures,
-  down_signatures = NULL,
-  prefix = "",
-  collapse_ranks = 4,
-  theta_bounds = c(-500, 500)
-)
-
-\S4method{get_scores}{ANY,GeneSetCollection}(
-  ranks,
-  signatures,
-  down_signatures = NULL,
-  prefix = "",
-  collapse_ranks = 4,
-  theta_bounds = c(-500, 500)
-)
 }
 \arguments{
-\item{ranks}{A numeric matrix of gene ranks returned by [get_ranks()].
+\item{ranks}{A numeric matrix of gene ranks returned by \code{\link[=get_ranks]{get_ranks()}}.
 Rows are genes (unique row names) and columns are samples, cells, or
 spatial locations.}
 
 \item{signatures}{Gene signature(s) to score. One of:
-  * a character vector (one signature),
-  * a named list of character vectors,
-  * a `GSEABase::GeneSet`,
-  * a `GSEABase::GeneSetCollection`.
+\itemize{
+\item a character vector (one signature),
+\item a named list of character vectors,
+\item a \code{GSEABase::GeneSet},
+\item a \code{GSEABase::GeneSetCollection}.
+}
 
-  Gene IDs must use the same naming as `rownames(ranks)`.}
+Gene IDs must use the same naming as \code{rownames(ranks)}.}
 
 \item{down_signatures}{Optional signature(s) whose scores are subtracted
-from those of `signatures`. Accepts the same input types. Defaults to
-`NULL`.}
+from those of \code{signatures}. Must be the same type as \code{signatures}.
+Defaults to \code{NULL}.}
 
 \item{prefix}{A string prepended to the output column names. Defaults to
-`""`.}
+\code{""}.}
 
 \item{collapse_ranks}{A positive integer giving the number of lowest distinct
 rank values, per column, to merge into the minimum rank. Defaults to 4.}
 
 \item{theta_bounds}{A numeric vector of length 2 giving the search range
-for `theta`, the skew parameter.
-Defaults to `c(-500, 500)`. Magnitudes much beyond 700 risk overflow.}
+for \code{theta}, the skew parameter.
+Defaults to \code{c(-500, 500)}. Magnitudes much beyond 700 risk overflow.}
 }
 \value{
-A numeric matrix with one row per column of `ranks` (named by
-  `colnames(ranks)`) and one column per signature. A single character
-  vector gives one column named `"SPAROscore"`.
+A numeric matrix with one row per column of \code{ranks} (named by
+\code{colnames(ranks)}) and one column per signature. Columns are named
+\code{"SPAROscore"} for a character vector, the set name for a \code{GeneSet},
+and the signature names otherwise, each preceded by \code{prefix}. With
+\code{down_signatures}, columns keep the names of the up signatures.
 }
 \description{
 Computes SPAROscores for one or more gene signatures from the rank matrix
-returned by [get_ranks()]. For each sample, cell, or spatial location, a
+returned by \code{\link[=get_ranks]{get_ranks()}}. For each sample, cell, or spatial location, a
 discrete exponential model of rank is fitted to the signature genes.
 }
 \details{
@@ -95,32 +59,34 @@ The model gives rank \eqn{r} probability
 proportional to \eqn{e^{\theta r / G}}, where \eqn{G} is the number of
 genes and \eqn{\theta} is a skew parameter. Each signature gene's
 likelihood is the total model probability of its tie block, so tied genes
-(including those merged by [merge_minimum_n()]) are not treated as having
+(including the lowest ranks merged by \code{collapse_ranks}) are not treated as
 distinct ranks. The maximum likelihood estimate of \eqn{\theta} is found
 by root finding on the derivative of the log-likelihood, and the score is
 the normalized expected rank under the fitted model.
-
 
 Scores lie between about 0 and 1. A score above 0.5 means the signature
 genes are concentrated among the highest-expressed genes in that column,
 below 0.5 among the lowest, and 0.5 means no skew. 0.5 is also returned
 when the skew cannot be estimated.
 
-Prior to score computations, `collapse_ranks` number of lowest distinct
-rank values in each column are then merged into that column's minimum rank,
-applying a common censoring to low-expressed genes.
+Before scores are computed, the \code{collapse_ranks} lowest distinct rank
+values in each column are merged into that column's minimum rank. This
+applies a common censoring to low-expressed genes.
 
-Signature genes absent from `rownames(ranks)` trigger a warning and are
-dropped. An error is raised if a signature has no genes in `ranks`.
+Signature genes absent from \code{rownames(ranks)} trigger a warning and are
+dropped. An error is raised if a signature has no genes in \code{ranks}.
 
-If `down_signatures` is supplied, each signature's down score is subtracted
+If \code{down_signatures} is supplied, each signature's down score is subtracted
 from its up score, giving values between -1 and 1 (0 means equal skew).
-When more than one signature is scored, the names of `down_signatures`
-must match those of `signatures`; they are matched by name, not position.
-A single up and single down signature are paired regardless of name.
 
-`get_scores()` is an S4 generic on `signatures`. Character vectors are
-scored as one signature named `"SPAROscore"`.
+For lists and \code{GeneSetCollection}s, \code{down_signatures} must contain one
+signature for each signature in \code{signatures}, with matching names; they
+are paired by name, not position, even when there is only one. A single
+character vector or \code{GeneSet} is paired with its down signature
+regardless of name.
+
+\code{get_scores()} is an S4 generic on \code{signatures}. Character vectors are
+scored as one signature named \code{"SPAROscore"}.
 }
 \examples{
 set.seed(1)
@@ -143,5 +109,5 @@ get_scores(ranks, list(sigA = c("gene1", "gene3"),
 
 }
 \seealso{
-[get_ranks()]
+\code{\link[=get_ranks]{get_ranks()}}
 }
